@@ -107,13 +107,14 @@ function TableTop({ gameState, playerId, lastAction, handComplete, isTraining = 
         </div>
       )}
 
-      {pot > 0 && (
+      {/* On a phone the winning hand is named here instead, the only clear strip of felt */}
+      {pot > 0 && !(compact && topHand?.handName) && (
         <div className="absolute z-10 -translate-x-1/2 -translate-y-1/2" style={{ left: short && topSeatBet ? '42%' : '50%', top: short ? '17%' : compact ? '20%' : '24%' }}>
           <Chips amount={pot} size={compact ? 24 : 36} piles={compact ? 2 : 4} limit={compact ? 4 : 7} />
         </div>
       )}
 
-      {/* Board, tipped back to lie on the cloth */}
+      {/* Board, tipped back to lie on the cloth. A phone has no room to push winning cards forward. */}
       <div className="absolute left-1/2 z-10 flex" style={{
         top: short ? '42%' : compact ? '45%' : '45%', gap: compact ? 4 : 8,
         transform: 'translate(-50%, -50%) perspective(900px) rotateX(16deg)'
@@ -124,7 +125,7 @@ function TableTop({ gameState, playerId, lastAction, handComplete, isTraining = 
             card={board[i]}
             size={compact ? 'md' : 'board'}
             delay={i * 110}
-            highlight={!!winningCards?.has(board[i].rank + board[i].suit)}
+            highlight={!compact && !!winningCards?.has(board[i].rank + board[i].suit)}
             dim={!!winningCards && !winningCards.has(board[i].rank + board[i].suit)}
           />
         ) : (
@@ -136,8 +137,8 @@ function TableTop({ gameState, playerId, lastAction, handComplete, isTraining = 
       </div>
 
       {topHand?.handName && (
-        <div className="absolute left-1/2 z-20 -translate-x-1/2 animate-fade-in whitespace-nowrap rounded-[3px] bg-ivory px-4 py-0.5 text-xs font-semibold text-ink shadow-lg lg:text-sm"
-          style={{ top: short ? '59%' : compact ? '62%' : '60%' }}>
+        <div data-winning-hand className="absolute left-1/2 z-20 -translate-x-1/2 animate-fade-in whitespace-nowrap rounded-[3px] bg-ivory px-4 text-xs font-semibold text-ink shadow-lg lg:py-0.5 lg:text-sm"
+          style={{ top: compact ? '20%' : '60%', translate: compact ? '0 -50%' : undefined }}>
           {result.winners.length > 1 && result.winners.every(w => w.handName === topHand.handName) ? 'Split pot' : topHand.name}: {topHand.handName}
         </div>
       )}

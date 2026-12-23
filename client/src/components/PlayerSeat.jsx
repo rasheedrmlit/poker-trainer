@@ -39,7 +39,8 @@ export default function PlayerSeat({
                 faceDown={!faceUp}
                 size={cardSize}
                 delay={i * 60}
-                highlight={!!winner && faceUp && isWinning(cards[i])}
+                highlight={!compact && !!winner && faceUp && isWinning(cards[i])}
+                dim={compact && !!winner && !!winningCards && !isWinning(cards[i])}
               />
             </div>
           ))}
