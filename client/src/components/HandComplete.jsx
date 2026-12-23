@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Card from './Card';
-import { formatChips } from '../utils/cards';
+import Icon from './Icon';
+import { formatChips, formatNet } from '../utils/cards';
 
 const gradeColors = {
   'A+': 'text-green-300', 'A': 'text-green-400',
@@ -15,15 +16,16 @@ const gradeEmojis = {
 };
 
 export default function HandComplete({ data, playerId, onGetAnalysis, analysis, onNextHand, isTraining = false }) {
-  if (!data) return null;
-
   const [showStreets, setShowStreets] = useState(false);
   const [showImprovements, setShowImprovements] = useState(false);
-  const [countdown, setCountdown] = useState(isTraining ? null : 5);
+  const [countdown, setCountdown] = useState(isTraining ? null : 6);
 
   const myWinner = data.winners?.find(w => w.playerId === playerId);
   const isWinner = !!myWinner;
-  const myWinnings = myWinner?.amount || 0;
+  const me = data.players?.find(p => p.id === playerId);
+  const title = isWinner
+    ? `You win ${formatChips(myWinner.amount)}`
+    : me?.folded ? 'You folded' : me ? 'You lost this one' : 'Hand complete';
 
   // Auto-request analysis when hand completes
   useEffect(() => {
@@ -45,30 +47,29 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
   }, [countdown, isTraining, onNextHand]);
 
   return (
-    <div className="absolute inset-0 z-40 flex items-end sm:items-center justify-center pointer-events-none">
-      <div className="bg-gray-900/97 backdrop-blur-md rounded-t-2xl sm:rounded-2xl p-5 mx-0 sm:mx-4 max-w-lg w-full border-t sm:border border-gray-700 animate-slide-up pointer-events-auto max-h-[95vh] overflow-y-auto pb-24 sm:pb-5">
+    <div className="px-3 pt-3 animate-fade-in lg:px-4 lg:pt-4">
 
         {/* Result Banner */}
         <div className="text-center mb-4">
-          <div className={`text-2xl font-black ${isWinner ? 'text-gold' : 'text-white'}`}>
-            {isWinner ? `You Won ${formatChips(myWinnings)}!` : 'You Didn\'t Win This One'}
+          <div className={`font-display text-2xl font-semibold lg:text-[32px] lg:leading-tight ${isWinner ? 'text-gold' : 'text-ivory'}`}>
+            {title}
           </div>
-          {isWinner && myWinner && myWinner.netGain !== undefined && (
+          {isWinner && (
             <div className="mt-1 flex items-center justify-center gap-3 text-sm">
               <span className="text-gray-400">Stack: {formatChips(myWinner.stackBefore)}</span>
               <span className="text-gold font-bold">→</span>
-              <span className="text-green-400 font-bold">{formatChips(myWinner.stackAfter)}</span>
-              <span className="text-green-400 text-xs">(+{formatChips(myWinner.netGain)})</span>
+              <span className="text-white font-bold">{formatChips(myWinner.stackAfter)}</span>
+              <span className={`text-xs ${myWinner.netGain < 0 ? 'text-red-400' : 'text-green-400'}`}>({formatNet(myWinner.netGain)})</span>
             </div>
           )}
-          {!isWinner && (
-            <p className="text-gray-300 text-sm mt-1">Every hand is a chance to learn. Let's review what happened.</p>
+          {!isWinner && me && me.net !== 0 && (
+            <p className="text-gray-300 text-sm mt-1">{formatNet(me.net)} this hand</p>
           )}
         </div>
 
         {/* Winners */}
         {data.winners?.map((w, i) => (
-          <div key={i} className="flex items-center gap-3 mb-3 bg-gray-800/50 rounded-xl p-3">
+          <div key={i} className="flex items-center gap-3 mb-3 rounded-xl border border-gold/25 bg-white/[0.04] p-3">
             <div className="flex gap-1">
               {w.holeCards?.map((c, j) => (
                 <Card key={j} card={c} size="sm" />
@@ -85,7 +86,7 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
         {/* Showdown cards */}
         {data.showdown && data.players && (
           <div className="mt-2 pt-2 border-t border-gray-700/50">
-            <div className="text-xs text-gray-300 uppercase tracking-wide font-bold mb-2">Other Hands</div>
+            <div className="mb-2 text-sm font-semibold text-gray-300">Other hands</div>
             <div className="space-y-1.5">
               {data.players.filter(p => !p.folded && !data.winners?.some(w => w.playerId === p.id)).map((p, i) => (
                 <div key={i} className="flex items-center gap-2">
@@ -107,10 +108,10 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
             {/* Grade + Summary */}
             <div className="flex items-start gap-3 mb-3">
               <div className="text-center">
-                <div className={`text-3xl font-black ${gradeColors[analysis.overallGrade] || 'text-gray-200'}`}>
+                <div className={`font-display text-5xl font-semibold leading-none ${gradeColors[analysis.overallGrade] || 'text-gray-200'}`}>
                   {analysis.overallGrade}
                 </div>
-                <div className="text-xs text-gray-300 font-bold">GRADE</div>
+                <div className="mt-1 text-xs text-gray-400">Grade</div>
               </div>
               <div className="flex-1">
                 <div className="text-base font-bold text-white mb-1">
@@ -124,8 +125,8 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
 
             {/* Key Mistakes (shown prominently) */}
             {analysis.keyMistakes?.length > 0 && (
-              <div className="bg-red-950/40 border border-red-800/40 rounded-xl p-3 mb-3">
-                <div className="text-xs text-red-300 uppercase tracking-wide font-bold mb-1.5">Key Mistakes</div>
+              <div className="mb-3 rounded-xl bg-[#3a171c] p-3">
+                <div className="mb-1 text-sm font-semibold text-red-200">Key mistakes</div>
                 <div className="space-y-1.5">
                   {analysis.keyMistakes.map((m, i) => (
                     <p key={i} className="text-sm text-red-100 leading-relaxed">{m}</p>
@@ -139,10 +140,10 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
               <div className="mb-3">
                 <button
                   onClick={() => setShowStreets(!showStreets)}
-                  className="w-full flex items-center justify-between bg-gray-800/60 rounded-xl px-3 py-2.5 active:bg-gray-800"
+                  className="w-full flex items-center justify-between rounded-xl bg-white/[0.06] px-3 py-2.5 hover:bg-white/10"
                 >
-                  <span className="text-sm text-white font-bold">Street-by-Street Breakdown</span>
-                  <span className="text-gray-300 text-xs">{showStreets ? '▼' : '▶'}</span>
+                  <span className="text-sm text-white font-bold">Street by street</span>
+                  <Icon name="chevron" size={16} className={`text-gray-300 transition-transform ${showStreets ? 'rotate-90' : ''}`} />
                 </button>
 
                 {showStreets && (
@@ -184,14 +185,13 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
             {/* Action-by-action grades */}
             {analysis.actions?.length > 0 && (
               <div className="mb-3">
-                <div className="text-xs text-gray-200 uppercase tracking-wide font-bold mb-2">Your Decisions</div>
+                <div className="mb-2 text-sm font-semibold text-gray-300">Your decisions</div>
                 <div className="space-y-1.5">
                   {analysis.actions.map((a, i) => {
-                    const scoreColor = a.score >= 0.8 ? 'text-green-300' : a.score >= 0.5 ? 'text-yellow-300' : 'text-red-300';
-                    const scoreBg = a.score >= 0.8 ? 'bg-green-900/30' : a.score >= 0.5 ? 'bg-yellow-900/30' : 'bg-red-900/30';
-                    const scoreLabel = a.score >= 0.8 ? 'Good' : a.score >= 0.5 ? 'Okay' : 'Mistake';
+                    const scoreColor = a.score >= 0.8 ? 'text-green-300' : a.score >= 0.5 ? 'text-yellow-300' : a.score >= 0.3 ? 'text-orange-300' : 'text-red-300';
+                    const scoreLabel = a.score >= 0.8 ? 'Good' : a.score >= 0.5 ? 'Okay' : a.score >= 0.3 ? 'Weak' : 'Mistake';
                     return (
-                      <div key={i} className={`${scoreBg} rounded-lg px-3 py-2`}>
+                      <div key={i} className="rounded-lg bg-white/[0.04] px-3 py-2">
                         <div className="flex items-center justify-between mb-0.5">
                           <span className="text-sm text-white font-semibold">
                             {a.streetName || ''}: {a.action}
@@ -213,17 +213,17 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
               <div className="mb-3">
                 <button
                   onClick={() => setShowImprovements(!showImprovements)}
-                  className="w-full flex items-center justify-between bg-emerald-950/30 border border-emerald-800/30 rounded-xl px-3 py-2.5 active:bg-emerald-950/50"
+                  className="w-full flex items-center justify-between rounded-xl bg-white/[0.06] px-3 py-2.5 hover:bg-white/10"
                 >
-                  <span className="text-sm text-emerald-300 font-bold">Tips to Improve</span>
-                  <span className="text-emerald-400 text-xs">{showImprovements ? '▼' : '▶'}</span>
+                  <span className="text-sm font-semibold text-ivory">What to do differently</span>
+                  <Icon name="chevron" size={16} className={`text-gray-300 transition-transform ${showImprovements ? 'rotate-90' : ''}`} />
                 </button>
 
                 {showImprovements && (
-                  <div className="mt-2 bg-emerald-950/20 rounded-xl p-3 animate-fade-in">
+                  <div className="mt-2 px-3 animate-fade-in">
                     <div className="space-y-2">
                       {analysis.improvements.map((imp, i) => (
-                        <p key={i} className="text-sm text-emerald-100 leading-relaxed">{imp}</p>
+                        <p key={i} className="text-sm text-gray-300 leading-relaxed">{imp}</p>
                       ))}
                     </div>
                   </div>
@@ -238,16 +238,15 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
         )}
 
         {/* ========== DEAL NEXT HAND ========== */}
-        <div className="mt-4 sticky bottom-0 pt-2 bg-gray-900/95">
+        <div className="mt-4 sticky bottom-0 py-3 bg-[#12151d]">
           {isTraining ? (
             <>
               <button
                 onClick={onNextHand}
-                className="w-full bg-gradient-to-r from-gold-dark to-gold text-black font-bold py-4 rounded-xl text-lg active:scale-[0.97] transition-transform shadow-lg shadow-gold/20"
+                className="btn btn-gold w-full py-3 text-base"
               >
-                Deal Next Hand
+                Deal next hand
               </button>
-              <p className="text-center text-gray-400 text-xs mt-1">Take your time reviewing the analysis above</p>
             </>
           ) : (
             <div className="text-center">
@@ -256,14 +255,13 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
               </p>
               <button
                 onClick={onNextHand}
-                className="text-gray-400 text-xs underline mt-1 active:text-white"
+                className="btn btn-slate mt-2 w-full py-2.5 text-sm"
               >
                 Deal now
               </button>
             </div>
           )}
         </div>
-      </div>
     </div>
   );
 }

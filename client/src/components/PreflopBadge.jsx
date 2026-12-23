@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Icon from './Icon';
 import { getPreflopStrength, getDeepStackStrength } from '../utils/preflopStrength';
 
 export default function PreflopBadge({ cards, effectiveBB = 100, compact = false }) {
@@ -14,18 +15,21 @@ export default function PreflopBadge({ cards, effectiveBB = 100, compact = false
 
   const { key, winEquity, tierLabel, tierColor, description, deepBonus } = data;
 
-  // Mobile: right of hero cards, same row; Desktop: centered below cards
-  const posStyle = compact
-    ? { position: 'absolute', left: '70%', bottom: '6%', transform: 'translateX(-50%)', zIndex: 30 }
-    : { position: 'absolute', left: '50%', bottom: '30%', transform: 'translateX(-50%)', zIndex: 30 };
+  // Compact: over the empty board, details opening down. Otherwise: on the open
+  // felt between the board and the hero, details opening up.
+  const posStyle = {
+    position: 'absolute', zIndex: 30, left: '50%', transform: 'translateX(-50%)',
+    display: 'flex', alignItems: 'center',
+    ...(compact ? { flexDirection: 'column', top: '38%' } : { flexDirection: 'column-reverse', bottom: '30%' })
+  };
 
   return (
     <div style={posStyle} className="animate-fade-in" onClick={() => setExpanded(!expanded)}>
       <div
         className="flex items-center gap-1 rounded-full cursor-pointer select-none shadow-lg"
         style={{
-          backgroundColor: 'rgba(0,0,0,0.8)',
-          border: '1px solid rgba(255,255,255,0.1)',
+          backgroundColor: 'rgba(10,12,18,0.82)',
+          border: '1px solid rgba(226,189,107,0.35)',
           padding: compact ? '2px 8px' : '4px 12px',
         }}
       >
@@ -37,13 +41,12 @@ export default function PreflopBadge({ cards, effectiveBB = 100, compact = false
 
         {!compact && (
           <>
-            <span style={{ color: 'rgba(255,255,255,0.8)', fontSize: 11, fontFamily: 'monospace', fontWeight: 700 }}>{key}</span>
-            <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: 10 }}>|</span>
+            <span style={{ color: 'rgba(255,255,255,0.8)', fontSize: 11, fontWeight: 700 }}>{key}</span>
             <span style={{ backgroundColor: tierColor + '25', color: tierColor, fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 9999 }}>
               {tierLabel}
             </span>
             {isDeep && <span style={{ color: '#f87171', fontSize: 9, fontWeight: 700 }}>DEEP</span>}
-            <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: 10 }}>{expanded ? '▼' : '▶'}</span>
+            <Icon name="chevron" size={13} className={`text-gray-400 transition-transform ${expanded ? '-rotate-90' : ''}`} />
           </>
         )}
       </div>
@@ -52,14 +55,15 @@ export default function PreflopBadge({ cards, effectiveBB = 100, compact = false
         <div
           className="animate-slide-up"
           style={{
-            marginTop: 6,
+            margin: '6px 0',
+            width: 'max-content',
             borderRadius: 12,
             padding: '10px 14px',
             fontSize: 12,
             lineHeight: 1.5,
             maxWidth: compact ? 220 : 300,
-            backgroundColor: 'rgba(0,0,0,0.9)',
-            border: '1px solid rgba(255,255,255,0.1)',
+            backgroundColor: 'rgba(14,17,25,0.97)',
+            border: '1px solid rgba(226,189,107,0.35)',
             boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
           }}
         >
@@ -77,7 +81,6 @@ export default function PreflopBadge({ cards, effectiveBB = 100, compact = false
               Deep-stack bonus: more playable at {effectiveBB} BB.
             </p>
           )}
-          <p style={{ color: '#4b5563', fontSize: 8, marginTop: 4 }}>Tap to close</p>
         </div>
       )}
     </div>

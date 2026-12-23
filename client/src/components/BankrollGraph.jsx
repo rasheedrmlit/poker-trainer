@@ -1,5 +1,5 @@
 // Tiny inline SVG bankroll graph — no dependencies
-import { formatChips } from '../utils/cards';
+import { formatChips, formatNet } from '../utils/cards';
 
 export default function BankrollGraph({ history = [] }) {
   if (history.length < 2) return null;
@@ -30,7 +30,7 @@ export default function BankrollGraph({ history = [] }) {
       <div className="flex items-center justify-between mb-1">
         <span className="text-xs text-gray-400 font-semibold">Bankroll</span>
         <span className={`text-xs font-bold ${up ? 'text-green-400' : 'text-red-400'}`}>
-          {up ? '+' : ''}{formatChips(last - first)}
+          {formatNet(last - first)}
         </span>
       </div>
       <svg viewBox={`0 0 ${w} ${h}`} className="w-full" style={{ height: 60 }}>

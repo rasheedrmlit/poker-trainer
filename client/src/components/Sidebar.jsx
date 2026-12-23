@@ -1,5 +1,5 @@
 import Card from './Card';
-import { formatChips } from '../utils/cards';
+import { formatChips, formatNet } from '../utils/cards';
 import BankrollGraph from './BankrollGraph';
 import { ACHIEVEMENT_DEFS, getAchievements, getUnlockedCount } from '../utils/achievements';
 import { isMuted, toggleMute, getSfxVolume, setSfxVolume, getMusicVolume, setMusicVolume, isMusicPlaying, toggleMusic, loadCustomMusic, isCustomMusicLoaded, getCustomTrackName, clearCustomMusic, playCustomMusic } from '../utils/sounds';
@@ -23,12 +23,12 @@ export default function Sidebar({
   bankrollHistory,
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex">
+    <div className="room fixed inset-0 z-50 flex">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <div className="relative ml-auto w-full max-w-sm bg-gray-900 h-full overflow-y-auto animate-slide-up">
+      <div className="relative ml-auto w-full max-w-sm bg-gray-900 h-full overflow-y-auto animate-slide-up border-l border-gold/25">
         <div className="sticky top-0 bg-gray-900 z-10 border-b border-gray-800">
           <div className="flex items-center justify-between px-4 py-3">
-            <h2 className="text-lg font-bold text-white">Dashboard</h2>
+            <h2 className="font-display text-2xl font-semibold text-white">Your session</h2>
             <button onClick={onClose} className="text-gray-400 active:text-white p-1">
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -80,7 +80,7 @@ function StatsTab({ data, bankrollHistory }) {
       <div className="grid grid-cols-2 gap-3">
         <StatCard label="Hands Played" value={data.handsPlayed} />
         <StatCard label="Hands Won" value={data.handsWon} />
-        <StatCard label="Win Rate" value={`${data.winPct || 0}%`} />
+        <StatCard label="Pots Won" value={`${data.winPct || 0}%`} />
         <StatCard label="Avg Grade" value={data.avgGrade} highlight />
       </div>
 
@@ -94,8 +94,16 @@ function StatsTab({ data, bankrollHistory }) {
         <h3 className="text-sm font-semibold text-gray-300 mb-3">Session Summary</h3>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
-            <span className="text-gray-500">Total Won</span>
-            <span className="text-green-400 font-mono">{formatChips(data.totalWon)}</span>
+            <span className="text-gray-500">Net Result</span>
+            <span className={`font-mono ${data.netProfit < 0 ? 'text-red-400' : 'text-green-400'}`}>{formatNet(data.netProfit)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-500">Biggest Win / Loss</span>
+            <span className="font-mono text-gray-300">{formatNet(data.biggestWin)} / {formatNet(data.biggestLoss)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-500">Hands Folded</span>
+            <span className="text-gray-300 font-mono">{data.handsFolded}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-gray-500">Hands Lost</span>
@@ -174,21 +182,21 @@ function HistoryTab({ data, playerId, onAnalyze, analysis }) {
 
   return (
     <div className="space-y-3">
-      {[...data].reverse().slice(0, 20).map((hand, i) => {
+      {[...data].reverse().slice(0, 20).map((hand) => {
         const playerData = hand.players.find(p => p.id === playerId);
-        const winner = hand.winners.find(w => w.playerId === playerId);
-        const isWinner = !!winner;
+        const net = playerData?.net ?? 0;
+        const review = analysis?.handNumber === hand.handNumber ? analysis : null;
 
         return (
           <div
             key={hand.handNumber}
             className="bg-gray-800 rounded-xl p-3 active:bg-gray-700 transition-colors"
-            onClick={() => onAnalyze(data.length - 1 - i)}
+            onClick={() => onAnalyze(hand.handNumber)}
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs text-gray-500">Hand #{hand.handNumber}</span>
-              <span className={`text-xs font-bold ${isWinner ? 'text-green-400' : 'text-red-400'}`}>
-                {isWinner ? `+${formatChips(winner.amount)}` : 'Lost'}
+              <span className={`text-xs font-bold ${net > 0 ? 'text-green-400' : net < 0 ? 'text-red-400' : 'text-gray-400'}`}>
+                {playerData?.folded ? 'Folded ' : ''}{formatNet(net)}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -206,6 +214,18 @@ function HistoryTab({ data, playerId, onAnalyze, analysis }) {
                 {playerData?.position}
               </span>
             </div>
+            {review && (
+              <div className="mt-3 pt-3 border-t border-gray-700 space-y-2">
+                <p className="text-sm text-gray-200">
+                  <span className="text-gold font-black mr-2">{review.overallGrade}</span>{review.summary}
+                </p>
+                {review.actions.map((a, j) => (
+                  <p key={j} className="text-xs text-gray-400 leading-relaxed">
+                    <span className="text-gray-200 font-semibold">{a.streetName}: {a.action}.</span> {a.feedback}
+                  </p>
+                ))}
+              </div>
+            )}
           </div>
         );
       })}
@@ -232,7 +252,7 @@ function AchievementsTab() {
         const isUnlocked = !!unlocked[a.id];
         return (
           <div key={a.id} className={`flex items-center gap-3 p-3 rounded-xl ${isUnlocked ? 'bg-gray-800' : 'bg-gray-800/40 opacity-50'}`}>
-            <div className="text-2xl">{isUnlocked ? a.icon : '🔒'}</div>
+            <div className="text-2xl"><span className={isUnlocked ? '' : 'grayscale'}>{a.icon}</span></div>
             <div className="flex-1">
               <div className={`text-sm font-bold ${isUnlocked ? 'text-white' : 'text-gray-500'}`}>{a.name}</div>
               <div className="text-xs text-gray-400">{a.desc}</div>
@@ -294,7 +314,7 @@ function SettingsTab() {
           <input type="range" min="0" max="1" step="0.05" value={sfxVol}
             onChange={e => { const v = parseFloat(e.target.value); setSfxVol(v); setSfxVolume(v); }}
             className="w-full h-2 appearance-none rounded-full bg-gray-700 outline-none"
-            style={{ background: `linear-gradient(90deg, #d4af37 0%, #d4af37 ${sfxVol * 100}%, #374151 ${sfxVol * 100}%, #374151 100%)` }}
+            style={{ background: `linear-gradient(90deg, #e2bd6b 0%, #e2bd6b ${sfxVol * 100}%, #374151 ${sfxVol * 100}%, #374151 100%)` }}
           />
         </div>
       )}
@@ -317,7 +337,7 @@ function SettingsTab() {
           <input type="range" min="0" max="1" step="0.05" value={musVol}
             onChange={e => { const v = parseFloat(e.target.value); setMusVol(v); setMusicVolume(v); }}
             className="w-full h-2 appearance-none rounded-full bg-gray-700 outline-none"
-            style={{ background: `linear-gradient(90deg, #d4af37 0%, #d4af37 ${musVol * 100}%, #374151 ${musVol * 100}%, #374151 100%)` }}
+            style={{ background: `linear-gradient(90deg, #e2bd6b 0%, #e2bd6b ${musVol * 100}%, #374151 ${musVol * 100}%, #374151 100%)` }}
           />
         </div>
       )}
@@ -355,7 +375,6 @@ function SettingsTab() {
 
         {customTrack && (
           <div className="mt-2 flex items-center gap-2 bg-gray-900/50 rounded-lg p-2">
-            <span className="text-lg">🎵</span>
             <span className="text-xs text-gray-300 truncate flex-1">{customTrack}</span>
           </div>
         )}
@@ -373,10 +392,13 @@ function SettingsTab() {
       />
       <SettingToggle
         label="Dark Mode"
-        desc="Toggle between dark and light theme"
+        desc="For the guide and hand chart. The table is always dark"
         value={theme === 'dark'}
         onChange={() => { const t = toggleTheme(); setThemeState(t); }}
       />
+      <p className="px-1 text-xs text-gray-500">
+        Player emblems from <a href="https://game-icons.net" target="_blank" rel="noopener" className="underline">game-icons.net</a> by Lorc, Delapouite and contributors, CC BY 3.0.
+      </p>
     </div>
   );
 }

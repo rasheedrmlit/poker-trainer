@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Icon from '../components/Icon';
 import { getHandGrid, getDeepHandGrid, getPreflopStrength, getDeepStackStrength } from '../utils/preflopStrength';
 
 const TIER_INFO = [
@@ -30,24 +31,24 @@ export default function HandChart() {
       <div className="bg-gray-900/90 border-b border-gray-800 px-4 py-3 flex items-center gap-3 shrink-0">
         <button
           onClick={() => navigate('/')}
+          aria-label="Back"
           className="w-8 h-8 flex items-center justify-center rounded-lg bg-gray-800 text-gray-400 active:bg-gray-700"
-        >
-          ←
+        ><Icon name="back" />
         </button>
         <div>
-          <h1 className="text-lg font-bold text-white">Hand Strength Chart</h1>
-          <p className="text-[10px] text-gray-500">Tap any hand to learn more • Suited above diagonal, offsuit below</p>
+          <h1 className="font-display text-2xl font-semibold leading-tight text-white">Hand Strength Chart</h1>
+          <p className="text-xs text-gray-400">Tap any hand to learn more • Suited above diagonal, offsuit below</p>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-2 py-3">
+      <div className="flex-1 overflow-y-auto px-2 py-3"><div className="mx-auto max-w-4xl">
         {/* Mode Toggle */}
         <div className="flex gap-2 mb-3 px-1">
           <button
             onClick={() => { setMode('standard'); setSelected(null); setFilterTier(null); }}
             className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition-all ${
               mode === 'standard'
-                ? 'bg-blue-600 text-white ring-2 ring-blue-400/50'
+                ? 'btn-gold'
                 : 'bg-gray-800 text-gray-400 border border-gray-700'
             }`}
           >
@@ -57,7 +58,7 @@ export default function HandChart() {
             onClick={() => { setMode('deep'); setSelected(null); setFilterTier(null); }}
             className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition-all ${
               mode === 'deep'
-                ? 'bg-red-600 text-white ring-2 ring-red-400/50'
+                ? 'btn-gold'
                 : 'bg-gray-800 text-gray-400 border border-gray-700'
             }`}
           >
@@ -75,12 +76,12 @@ export default function HandChart() {
         )}
 
         {/* Legend */}
-        <div className="flex flex-wrap gap-1.5 mb-3 px-1">
+        <div className="mb-3 flex flex-wrap justify-center gap-1.5 px-1">
           {TIER_INFO.map(t => (
             <button
               key={t.tier}
               onClick={() => setFilterTier(filterTier === t.tier ? null : t.tier)}
-              className={`flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border transition-all ${
+              className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold border transition-all ${
                 filterTier && filterTier !== t.tier ? 'opacity-30' : 'opacity-100'
               }`}
               style={{
@@ -97,12 +98,12 @@ export default function HandChart() {
 
         {/* The 13×13 grid */}
         <div className="overflow-x-auto pb-2">
-          <table className="border-collapse mx-auto" style={{ minWidth: '340px' }}>
+          <table className="mx-auto border-separate border-spacing-[2px]" style={{ minWidth: '340px' }}>
             <thead>
               <tr>
                 <th className="w-6" />
                 {ranks.map(r => (
-                  <th key={r} className="text-[9px] text-gray-500 font-mono font-bold w-[26px] text-center pb-0.5">
+                  <th key={r} className="pb-1 text-center text-xs font-semibold text-gray-400">
                     {r}
                   </th>
                 ))}
@@ -111,7 +112,7 @@ export default function HandChart() {
             <tbody>
               {grid.map((row, r) => (
                 <tr key={r}>
-                  <td className="text-[9px] text-gray-500 font-mono font-bold text-right pr-1">
+                  <td className="pr-2 text-right text-xs font-semibold text-gray-400">
                     {ranks[r]}
                   </td>
                   {row.map((cell, c) => {
@@ -122,16 +123,17 @@ export default function HandChart() {
                         key={c}
                         onClick={() => handleCellTap(cell)}
                         className={`
-                          w-[26px] h-[26px] text-center cursor-pointer select-none
-                          border border-gray-800/50 rounded-[3px] transition-all
+                          cursor-pointer select-none rounded-md text-center transition-all hover:brightness-125
                           ${isSelected ? 'ring-2 ring-white scale-110 z-10 relative' : ''}
                           ${dimmed ? 'opacity-15' : ''}
                         `}
                         style={{
-                          backgroundColor: cell.tierColor + (dimmed ? '10' : '35'),
-                          fontSize: '8px',
+                          width: 'clamp(26px, min(4.6vw, 5.6vh), 46px)',
+                          height: 'clamp(26px, min(4.6vw, 5.6vh), 46px)',
+                          backgroundColor: `color-mix(in srgb, ${cell.tierColor} 58%, #10131b)`,
+                          fontSize: 'clamp(9px, min(1.5vw, 2vh), 15px)',
                           fontWeight: 700,
-                          color: dimmed ? '#333' : cell.tierColor,
+                          color: '#fff',
                           lineHeight: 1,
                           padding: '2px',
                         }}
@@ -139,9 +141,9 @@ export default function HandChart() {
                         <div className="leading-none">
                           {cell.key.replace('s', '').replace('o', '')}
                         </div>
-                        <div className="text-[6px] opacity-70" style={{ color: dimmed ? '#333' : cell.tierColor }}>
+                        <div className="text-[0.65em] opacity-75">
                           {cell.suited ? 's' : cell.offsuit ? 'o' : ''}
-                          {mode === 'deep' && cell.deepBonus > 0 && <span style={{ color: '#ef4444' }}> ↑</span>}
+                          {mode === 'deep' && cell.deepBonus > 0 && <span> ↑</span>}
                         </div>
                       </td>
                     );
@@ -154,7 +156,7 @@ export default function HandChart() {
 
         {/* How to read callout */}
         <div className="mx-1 mt-2 mb-3 bg-gray-900/60 border border-gray-800 rounded-xl px-3 py-2.5">
-          <div className="text-[10px] text-gray-500 font-bold uppercase tracking-wide mb-1">How to Read This Chart</div>
+          <div className="text-xs text-gray-400 font-bold uppercase tracking-wide mb-1">How to Read This Chart</div>
           <p className="text-[11px] text-gray-400 leading-relaxed">
             The <strong className="text-white">diagonal</strong> shows pairs (AA, KK, etc.).{' '}
             Hands <strong className="text-white">above</strong> the diagonal are <strong className="text-blue-400">suited</strong> (same suit — slightly stronger because they can make flushes).{' '}
@@ -179,7 +181,7 @@ export default function HandChart() {
                     {selected.winEquity?.toFixed(1)}% win rate
                   </span>
                 </div>
-                <div className="text-[10px] text-gray-500 mt-0.5">
+                <div className="text-xs text-gray-400 mt-0.5">
                   Wins {selected.winEquity?.toFixed(1)}% vs a random hand heads-up
                   {selected.suited && ' • Same suit (can make flushes)'}
                   {selected.offsuit && ' • Different suits'}
@@ -246,7 +248,7 @@ export default function HandChart() {
             ))}
           </ul>
         </div>
-      </div>
+      </div></div>
     </div>
   );
 }
@@ -307,7 +309,7 @@ function renderPositionAdvice(cell, mode = 'standard') {
 
   return (
     <div className="mt-2.5 pt-2.5 border-t border-gray-800">
-      <div className="text-[10px] text-gray-500 font-bold uppercase tracking-wide mb-1.5">What To Do By Position</div>
+      <div className="text-xs text-gray-400 font-bold uppercase tracking-wide mb-1.5">What To Do By Position</div>
       <div className="grid grid-cols-2 gap-1.5">
         {positions.map((p, i) => (
           <div key={i} className="flex items-center gap-1.5 bg-gray-800/50 rounded-lg px-2 py-1.5">

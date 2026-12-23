@@ -138,41 +138,82 @@ function getCombinations(arr, k) {
   return result;
 }
 
-function getHandStrength(holeCards, communityCards, numSimulations = 500) {
-  const { SUITS, RANKS } = require('./constants');
-  const allKnown = [...holeCards, ...communityCards];
-  const knownSet = new Set(allKnown.map(c => `${c.rank}${c.suit}`));
+const SUIT_INDEX = { h: 0, d: 1, c: 2, s: 3 };
 
-  const remaining = [];
-  for (const suit of SUITS) {
-    for (const rank of RANKS) {
-      if (!knownSet.has(`${rank}${suit}`)) remaining.push({ rank, suit });
-    }
-  }
-
-  let wins = 0;
-  let ties = 0;
-  const sims = Math.min(numSimulations, 500);
-
-  for (let i = 0; i < sims; i++) {
-    const shuffled = [...remaining].sort(() => Math.random() - 0.5);
-    let idx = 0;
-
-    const oppHole = [shuffled[idx++], shuffled[idx++]];
-    const extraCommunity = [];
-    const needed = 5 - communityCards.length;
-    for (let j = 0; j < needed; j++) {
-      extraCommunity.push(shuffled[idx++]);
-    }
-
-    const fullCommunity = [...communityCards, ...extraCommunity];
-    const cmp = compareHands(holeCards, oppHole, fullCommunity);
-
-    if (cmp > 0) wins++;
-    else if (cmp === 0) ties++;
-  }
-
-  return (wins + ties * 0.5) / sims;
+/** Encode a card as rank * 4 + suit (8..59) for the fast evaluator. */
+function encodeCard(card) {
+  return RANK_VALUES[card.rank] * 4 + SUIT_INDEX[card.suit];
 }
 
-module.exports = { evaluateHand, compareHands, compareHandValues, getHandStrength, getCombinations };
+// Highest card of a straight contained in a rank bitmask, or 0.
+function straightHigh(mask) {
+  if (mask & (1 << 14)) mask |= 2; // the ace also plays low
+  for (let high = 14; high >= 5; high--) {
+    const run = 0b11111 << (high - 4);
+    if ((mask & run) === run) return high;
+  }
+  return 0;
+}
+
+// Pack the `count` highest ranks in a bitmask into base-16 digits.
+function packTop(mask, count) {
+  let packed = 0;
+  for (let r = 14; r >= 2 && count > 0; r--) {
+    if (mask & (1 << r)) { packed = packed * 16 + r; count--; }
+  }
+  while (count-- > 0) packed *= 16;
+  return packed;
+}
+
+const CATEGORY = 16 ** 5;
+const rankCounts = new Int8Array(15);
+const suitCounts = new Int8Array(4);
+const suitMasks = new Int32Array(4);
+
+/**
+ * Score the best five-card hand among 5-7 encoded cards as one integer
+ * (higher wins). Equivalent to evaluateHand + compareHandValues, but fast
+ * enough for Monte Carlo work. Math.floor(score / 16**5) is the HAND_RANKS
+ * category (royal flushes score as ace-high straight flushes).
+ */
+function fastScore(cards) {
+  rankCounts.fill(0); suitCounts.fill(0); suitMasks.fill(0);
+  let mask = 0;
+  for (let i = 0; i < cards.length; i++) {
+    const r = cards[i] >> 2;
+    const s = cards[i] & 3;
+    rankCounts[r]++; suitCounts[s]++;
+    suitMasks[s] |= 1 << r;
+    mask |= 1 << r;
+  }
+
+  let flushMask = 0;
+  for (let s = 0; s < 4; s++) if (suitCounts[s] >= 5) flushMask = suitMasks[s];
+  if (flushMask) {
+    const high = straightHigh(flushMask);
+    if (high) return HAND_RANKS.STRAIGHT_FLUSH * CATEGORY + high;
+  }
+
+  let quad = 0, trip = 0, pair1 = 0, pair2 = 0;
+  for (let r = 14; r >= 2; r--) {
+    const c = rankCounts[r];
+    if (c === 4) quad = r;
+    else if (c === 3 && !trip) trip = r;
+    else if (c >= 2) { if (!pair1) pair1 = r; else if (!pair2) pair2 = r; }
+  }
+
+  if (quad) return HAND_RANKS.FOUR_OF_A_KIND * CATEGORY + quad * 16 + packTop(mask & ~(1 << quad), 1);
+  if (trip && pair1) return HAND_RANKS.FULL_HOUSE * CATEGORY + trip * 16 + pair1;
+  if (flushMask) return HAND_RANKS.FLUSH * CATEGORY + packTop(flushMask, 5);
+  const straight = straightHigh(mask);
+  if (straight) return HAND_RANKS.STRAIGHT * CATEGORY + straight;
+  if (trip) return HAND_RANKS.THREE_OF_A_KIND * CATEGORY + trip * 256 + packTop(mask & ~(1 << trip), 2);
+  if (pair2) return HAND_RANKS.TWO_PAIR * CATEGORY + pair1 * 256 + pair2 * 16 + packTop(mask & ~(1 << pair1) & ~(1 << pair2), 1);
+  if (pair1) return HAND_RANKS.PAIR * CATEGORY + pair1 * 4096 + packTop(mask & ~(1 << pair1), 3);
+  return packTop(mask, 5);
+}
+
+module.exports = {
+  evaluateHand, compareHands, compareHandValues, getCombinations,
+  encodeCard, fastScore, CATEGORY
+};

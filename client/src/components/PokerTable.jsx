@@ -1,214 +1,181 @@
-import { useState, useEffect } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Card from './Card';
+import Chips from './Chips';
 import PlayerSeat from './PlayerSeat';
 import PreflopBadge from './PreflopBadge';
-import { formatChips } from '../utils/cards';
+import Suit from './Suit';
+import { art, tableArt } from '../utils/art';
+import { useFelt } from '../utils/feltThemes';
 
-const SEAT_LAYOUTS = {
-  2: [[50, 92], [50, 8]],
-  3: [[50, 92], [12, 25], [88, 25]],
-  4: [[50, 92], [6, 50], [50, 8], [94, 50]],
-  5: [[50, 92], [6, 55], [25, 8], [75, 8], [94, 55]],
-  6: [[50, 92], [4, 55], [16, 10], [50, 6], [84, 10], [96, 55]],
-  7: [[50, 93], [3, 62], [3, 25], [28, 6], [72, 6], [97, 25], [97, 62]],
-  8: [[50, 93], [3, 65], [3, 30], [20, 6], [50, 4], [80, 6], [97, 30], [97, 65]],
-  9: [[50, 93], [3, 68], [3, 34], [13, 8], [38, 4], [62, 4], [87, 8], [97, 34], [97, 68]],
-  10: [[50, 93], [3, 68], [3, 37], [10, 12], [30, 5], [50, 3], [70, 5], [90, 12], [97, 37], [97, 68]]
+// Room kept clear around the rail so seats never leave the screen.
+const INSET = {
+  desktop: { top: 78, side: 96, bottom: 56 },
+  compact: { top: 42, side: 58, bottom: 34 }
 };
+const LONGEST = 2.7; // past this shape the table is centred instead of stretched
 
-function useIsMobile() {
-  const [mobile, setMobile] = useState(false);
-  useEffect(() => {
-    const check = () => setMobile(window.innerHeight < 500 && window.innerWidth > window.innerHeight);
-    check();
-    window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
-  }, []);
-  return mobile;
+/** Seat `i` of `count` as a percentage of the table box; seat 0 is bottom centre. */
+function seatPosition(i, count) {
+  const angle = Math.PI / 2 + (i / count) * 2 * Math.PI;
+  return { x: 50 + 50 * Math.cos(angle), y: 50 + 50 * Math.sin(angle) };
 }
 
-export default function PokerTable({ gameState, playerId, lastAction, isTraining = false }) {
-  if (!gameState) return null;
-  const isMobile = useIsMobile();
+const isTopSeat = ({ x, y }) => y < 10 && Math.abs(x - 50) < 10;
 
-  const players = gameState.players || [];
-  const community = gameState.communityCards || [];
-  const numPlayers = players.length;
-
-  const heroIdx = players.findIndex(p => p.id === playerId);
-  const reordered = [];
-  if (heroIdx >= 0) {
-    for (let i = 0; i < numPlayers; i++) {
-      reordered.push(players[(heroIdx + i) % numPlayers]);
-    }
-  } else {
-    reordered.push(...players);
+/** Where a seat's bet lies: on the felt, on the way to the pot. */
+function betPosition(i, count, { x, y }, { compact, short }) {
+  if (i === 0) return compact ? { x: 33, y: 80 } : { x: 31, y: 80 }; // beside the hero's cards, not under them
+  if (short && isTopSeat({ x, y })) return { x: 58, y: 17 }; // shares a row with the pot
+  if (count >= 8 && (i === 1 || i === count - 1)) { // clear of the hero's bet and of their own cards
+    return { x: 50 + Math.sign(x - 50) * (compact ? 18 : 19), y: compact ? 62 : 67 };
   }
+  const pull = 0.31;
+  return { x: x + (50 - x) * pull, y: y + (47 - y) * pull };
+}
 
-  const layout = SEAT_LAYOUTS[Math.min(numPlayers, 10)] || SEAT_LAYOUTS[10];
+/**
+ * Lays the table out in the space beside the coach column, on any device.
+ * `compact` shrinks the seats; `short` also shrinks the hero's cards so they
+ * clear the board.
+ */
+function useLayout(ref) {
+  const [layout, setLayout] = useState(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const { clientWidth: width, clientHeight: height } = ref.current;
+      const compact = width < 780 || height < 430;
+      const inset = INSET[compact ? 'compact' : 'desktop'];
+      const h = Math.max(120, height - inset.top - inset.bottom);
+      const w = Math.min(width - inset.side * 2, h * LONGEST);
+      setLayout({ compact, short: height < 340, left: (width - w) / 2, top: inset.top, width: w, height: h });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref]);
+  return layout;
+}
+
+export default function PokerTable(props) {
+  const root = useRef(null);
+  const layout = useLayout(root);
+  return (
+    <div ref={root} className="relative h-full w-full overflow-hidden bg-[#0a0c13]" style={{
+      backgroundImage: `radial-gradient(ellipse 75% 75% at 50% 45%, transparent 30%, rgba(5,6,10,0.85) 100%), url(${art('floor')})`,
+      backgroundSize: 'cover', backgroundPosition: 'center'
+    }}>
+      {layout && <TableTop {...props} layout={layout} />}
+    </div>
+  );
+}
+
+function TableTop({ gameState, playerId, lastAction, handComplete, isTraining = false, layout }) {
+  const { compact, short, left, top, width, height } = layout;
+  const felt = useFelt();
+  const picture = tableArt(width, height, felt);
+  const { players = [], communityCards: board = [], state } = gameState;
+  const complete = state === 'hand_complete';
+
+  // Seat order with the hero first, so they always sit at the bottom.
+  const seats = useMemo(() => {
+    const hero = Math.max(0, players.findIndex(p => p.id === playerId));
+    return [...players.slice(hero), ...players.slice(0, hero)];
+  }, [players, playerId]);
+
   const hero = players.find(p => p.id === playerId);
+  const result = complete ? handComplete : null;
+  const topHand = result?.showdown ? result.winners[0] : null;
+  const winningCards = topHand?.hand ? new Set(topHand.hand.cards.map(c => c.rank + c.suit)) : null;
+  const winners = new Map((result?.winners || []).map(w => [w.playerId, w]));
+
+  const topSeatBet = !complete && seats.some((p, i) => p.bet > 0 && isTopSeat(seatPosition(i, seats.length)));
+  const pot = result ? result.pot : gameState.pot;
   const bb = gameState.config?.bigBlind || 2;
-  const effectiveBB = hero ? Math.round((hero.stack + (hero.bet || 0)) / bb) : 100;
-  const cardSize = 'md';
+  const slot = compact ? 50 : 66;
 
   return (
-    <div className="w-full h-full relative overflow-hidden">
+    <div className="absolute" style={{ left, top, width, height }}>
+      <img src={picture.src} alt="" draggable="false" className="pointer-events-none absolute max-w-none" style={picture.style} />
 
-      {/* ============================================ */}
-      {/* MOBILE: Full-screen felt, no table shape     */}
-      {/* ============================================ */}
-      {isMobile ? (
-        <>
-          {/* Full-screen felt background */}
-          <div className="absolute inset-0" style={{
-            background: `radial-gradient(ellipse 120% 100% at 50% 45%,
-              var(--felt-light, #2a7a42) 0%, var(--felt, #1a5c2e) 35%, var(--felt-dark, #0f3d1e) 100%
-            )`,
-          }} />
-          {/* Felt micro-texture */}
-          <div className="absolute inset-0 opacity-[0.04]" style={{
-            backgroundImage: `url("data:image/svg+xml,%3Csvg width='6' height='6' viewBox='0 0 6 6' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 5h1v1H1V5zm3-3h1v1H4V2zm-1 3h1v1H3V5zm2-3h1v1H5V2zM0 2h1v1H0V2zm2 0h1v1H2V2z' fill='%23fff'/%3E%3C/svg%3E")`,
-          }} />
-          {/* Subtle vignette */}
-          <div className="absolute inset-0" style={{
-            background: 'radial-gradient(ellipse 80% 70% at 50% 45%, transparent 50%, rgba(0,0,0,0.35) 100%)'
-          }} />
-          {/* Center light */}
-          <div className="absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2 w-[50%] h-[50%]"
-            style={{ background: 'radial-gradient(ellipse, rgba(255,255,255,0.04) 0%, transparent 70%)' }} />
-        </>
-      ) : (
-        /* ============================================ */
-        /* DESKTOP: Premium table with rails            */
-        /* ============================================ */
-        <>
-          {/* Room backdrop */}
-          <div className="absolute inset-0" style={{
-            background: 'radial-gradient(ellipse 130% 100% at 50% 55%, #1a1a2e 0%, #0a0a14 50%, #050508 100%)'
-          }} />
-          {/* Ambient glow */}
-          <div className="absolute left-1/2 top-[45%] -translate-x-1/2 -translate-y-1/2 w-[90%] h-[85%] opacity-20"
-            style={{ borderRadius: '50% / 42%', background: 'radial-gradient(ellipse, var(--felt, #1a5c2e) 0%, transparent 70%)' }} />
-          {/* Shadow */}
-          <div className="absolute left-[5%] right-[5%] top-[2%] bottom-[2%]"
-            style={{ borderRadius: '50% / 42%', boxShadow: '0 10px 40px rgba(0,0,0,0.8), 0 0 60px rgba(0,0,0,0.4)' }} />
-          {/* Wood rail */}
-          <div className="absolute left-[5%] right-[5%] top-[2%] bottom-[2%]" style={{
-            borderRadius: '50% / 42%',
-            background: `linear-gradient(160deg, var(--rail-light, #a0792c) 0%, var(--rail, #6b4c1e) 25%, color-mix(in srgb, var(--rail, #6b4c1e) 60%, black) 50%, var(--rail, #6b4c1e) 75%, var(--rail-light, #a0792c) 100%)`,
-            padding: '5px',
-            boxShadow: 'inset 0 2px 4px rgba(255,255,255,0.12), inset 0 -2px 4px rgba(0,0,0,0.3)',
+      {!compact && (
+        <div aria-hidden="true" className="absolute left-1/2 whitespace-nowrap text-center font-display font-semibold text-white mix-blend-overlay transition-opacity duration-300"
+          style={{
+            top: '59%', fontSize: Math.min(width * 0.042, 40), letterSpacing: '0.16em', lineHeight: 1.1,
+            opacity: topHand ? 0 : 0.42, transform: 'translateX(-50%) perspective(900px) rotateX(24deg)'
           }}>
-            {/* Grain */}
-            <div className="absolute inset-0 opacity-[0.06]" style={{
-              borderRadius: '50% / 42%',
-              backgroundImage: `repeating-linear-gradient(92deg, transparent, transparent 10px, rgba(0,0,0,0.25) 10px, rgba(0,0,0,0.25) 11px)`,
-            }} />
-            {/* Inner rail */}
-            <div className="w-full h-full" style={{
-              borderRadius: '50% / 42%',
-              background: `linear-gradient(170deg, color-mix(in srgb, var(--rail, #6b4c1e) 75%, black), color-mix(in srgb, var(--rail, #6b4c1e) 45%, black))`,
-              padding: '3px', boxShadow: 'inset 0 2px 8px rgba(0,0,0,0.5)',
-            }}>
-              {/* Bumper */}
-              <div className="w-full h-full" style={{
-                borderRadius: '50% / 42%',
-                background: `linear-gradient(165deg, color-mix(in srgb, var(--rail, #6b4c1e) 30%, black), color-mix(in srgb, var(--rail, #6b4c1e) 15%, black))`,
-                padding: '3px',
-              }}>
-                {/* Felt */}
-                <div className="w-full h-full relative overflow-hidden" style={{
-                  borderRadius: '50% / 42%',
-                  background: `radial-gradient(ellipse 100% 90% at 50% 40%, var(--felt-light, #2a7a42) 0%, var(--felt, #1a5c2e) 40%, var(--felt-dark, #0f3d1e) 100%)`,
-                  boxShadow: 'inset 0 4px 30px rgba(0,0,0,0.4), inset 0 -3px 20px rgba(0,0,0,0.25)',
-                }}>
-                  <div className="absolute inset-0 opacity-[0.03]" style={{
-                    backgroundImage: `url("data:image/svg+xml,%3Csvg width='6' height='6' viewBox='0 0 6 6' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 5h1v1H1V5zm3-3h1v1H4V2zm-1 3h1v1H3V5zm2-3h1v1H5V2zM0 2h1v1H0V2zm2 0h1v1H2V2z' fill='%23fff'/%3E%3C/svg%3E")`,
-                  }} />
-                  <div className="absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-1/2 w-[50%] h-[50%]"
-                    style={{ background: 'radial-gradient(ellipse, rgba(255,255,255,0.05) 0%, transparent 70%)' }} />
-                </div>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* === POT (shared) === */}
-      {gameState.pot > 0 && (
-        <div className="absolute left-1/2 top-[33%] -translate-x-1/2 -translate-y-1/2 z-10">
-          <div className="flex items-center gap-1.5 animate-chip-toss">
-            <div className="relative w-4 h-4">
-              <div className="absolute bottom-0 left-0 w-3.5 h-1 rounded-full" style={{
-                background: 'linear-gradient(180deg, #dc2626, #991b1b)', border: '1px solid rgba(255,255,255,0.15)'
-              }} />
-              <div className="absolute bottom-0.5 left-0.5 w-3.5 h-1 rounded-full" style={{
-                background: 'linear-gradient(180deg, #2563eb, #1e40af)', border: '1px solid rgba(255,255,255,0.1)'
-              }} />
-              <div className="absolute bottom-1.5 left-0 w-3.5 h-1 rounded-full" style={{
-                background: 'linear-gradient(180deg, #d4af37, #b8960f)', border: '1px solid rgba(255,255,255,0.2)'
-              }} />
-            </div>
-            <div className="bg-black/50 backdrop-blur rounded-full px-2.5 py-0.5 border border-white/10">
-              <span className="text-gold font-black text-[11px]">{formatChips(gameState.pot)}</span>
-            </div>
+          POKER TRAINER
+          <div className="mt-1 flex justify-center gap-[0.8em]" style={{ fontSize: '0.4em' }}>
+            {['s', 'h', 'c', 'd'].map(s => <Suit key={s} suit={s} />)}
           </div>
         </div>
       )}
 
-      {/* === COMMUNITY CARDS (shared) === */}
-      <div className="absolute left-1/2 top-[47%] -translate-x-1/2 -translate-y-1/2 flex gap-1 z-10">
-        {community.map((card, i) => (
-          <div key={i} className="drop-shadow-lg">
-            <Card card={card} size={cardSize} delay={i * 120} />
-          </div>
-        ))}
-        {Array.from({ length: Math.max(0, 5 - community.length) }).map((_, i) => (
-          <div key={`ph-${i}`}
-            className="rounded-lg"
-            style={{ width: 48, height: 68, border: '1px solid rgba(255,255,255,0.03)', background: 'rgba(0,0,0,0.08)' }} />
-        ))}
+      {pot > 0 && (
+        <div className="absolute z-10 -translate-x-1/2 -translate-y-1/2" style={{ left: short && topSeatBet ? '42%' : '50%', top: short ? '17%' : compact ? '20%' : '24%' }}>
+          <Chips amount={pot} size={compact ? 24 : 36} piles={compact ? 2 : 4} limit={compact ? 4 : 7} />
+        </div>
+      )}
+
+      {/* Board, tipped back to lie on the cloth */}
+      <div className="absolute left-1/2 z-10 flex" style={{
+        top: short ? '42%' : compact ? '45%' : '45%', gap: compact ? 4 : 8,
+        transform: 'translate(-50%, -50%) perspective(900px) rotateX(16deg)'
+      }}>
+        {[0, 1, 2, 3, 4].map(i => (board[i] ? (
+          <Card
+            key={board[i].rank + board[i].suit}
+            card={board[i]}
+            size={compact ? 'md' : 'board'}
+            delay={i * 110}
+            highlight={!!winningCards?.has(board[i].rank + board[i].suit)}
+            dim={!!winningCards && !winningCards.has(board[i].rank + board[i].suit)}
+          />
+        ) : (
+          <div key={i} style={{
+            width: slot, height: slot * 1.4, borderRadius: slot * 0.09,
+            border: '1.5px solid rgba(255,255,255,0.13)', background: 'rgba(0,0,0,0.07)'
+          }} />
+        )))}
       </div>
 
-      {/* Hero bankroll — left of hero cards on mobile, same row */}
-      {isMobile && hero && (
-        <div style={{
-          position: 'absolute', left: '30%', bottom: '6%', transform: 'translateX(-50%)', zIndex: 30,
-          background: 'rgba(0,0,0,0.7)', borderRadius: 8, padding: '3px 8px',
-          border: '1px solid rgba(212,175,55,0.25)',
-        }}>
-          <div style={{ color: '#d4af37', fontSize: 11, fontWeight: 900, textAlign: 'center' }}>{formatChips(hero.stack)}</div>
+      {topHand?.handName && (
+        <div className="absolute left-1/2 z-20 -translate-x-1/2 animate-fade-in whitespace-nowrap rounded-full btn-gold px-4 py-0.5 text-xs font-bold lg:text-sm"
+          style={{ top: short ? '60%' : compact ? '62%' : '60%' }}>
+          {result.winners.length > 1 && result.winners.every(w => w.handName === topHand.handName) ? 'Split pot' : topHand.name}: {topHand.handName}
         </div>
       )}
 
-      {/* Preflop badge */}
-      {isTraining && (() => {
-        if (hero?.holeCards?.length === 2 && gameState.state !== 'waiting' && gameState.state !== 'hand_complete') {
-          return <PreflopBadge cards={hero.holeCards} effectiveBB={effectiveBB} compact={isMobile} />;
-        }
-        return null;
-      })()}
-
-      {/* === PLAYER SEATS (shared) === */}
-      {reordered.map((player, i) => {
-        const pos = layout[i] || layout[0];
-        const isHero = player.id === playerId;
-        const isActive = player.id === gameState.currentPlayerId;
-        const acted = lastAction?.playerId === player.id;
-
+      {seats.map((player, i) => {
+        const at = seatPosition(i, seats.length);
+        const bet = betPosition(i, seats.length, at, layout);
         return (
-          <PlayerSeat
-            key={player.id}
-            player={player}
-            position={pos}
-            isHero={isHero}
-            isActive={isActive}
-            lastAction={acted ? lastAction : null}
-            showCards={isHero || gameState.state === 'hand_complete'}
-            compact={isMobile}
-          />
+          <div key={player.id}>
+            {player.bet > 0 && !complete && (
+              <div className="absolute z-10 -translate-x-1/2 -translate-y-1/2" style={{ left: `${bet.x}%`, top: `${bet.y}%` }}>
+                <div className="animate-chip-toss"><Chips amount={player.bet} size={compact ? 20 : 30} piles={compact ? 1 : 2} limit={5} /></div>
+              </div>
+            )}
+            <PlayerSeat
+              player={player}
+              x={`${at.x}%`}
+              y={`${at.y}%`}
+              isHero={player.id === playerId}
+              isActive={player.id === gameState.currentPlayerId}
+              lastAction={lastAction?.playerId === player.id ? lastAction : null}
+              complete={complete}
+              winner={winners.get(player.id)}
+              winningCards={winningCards}
+              compact={compact}
+              short={short}
+            />
+          </div>
         );
       })}
+
+      {isTraining && state === 'preflop' && hero?.holeCards?.length === 2 && !hero.folded && (
+        <PreflopBadge cards={hero.holeCards} effectiveBB={Math.round((hero.stack + hero.bet) / bb)} compact={compact} />
+      )}
     </div>
   );
 }

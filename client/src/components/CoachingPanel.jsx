@@ -1,153 +1,73 @@
 import { useState } from 'react';
 
-export default function CoachingPanel({ coaching, onDismiss }) {
-  if (!coaching) return null;
+const QUALITY = {
+  optimal: ['Great play', '#6fd6a0'],
+  acceptable: ['Fine, but not the best', '#e2bd6b'],
+  suboptimal: ['Could be better', '#f0a062'],
+  mistake: ['Mistake', '#f08080']
+};
+const CONFIDENCE = { high: 'Clear decision', medium: 'Fairly clear', low: 'Close decision' };
+const MOVES = {
+  fold: ['Fold', '#8b93a7'], check: ['Check', '#3f9f70'], call: ['Call', '#3f9f70'],
+  bet: ['Bet', '#e2bd6b'], raise: ['Raise', '#e2bd6b']
+};
 
-  const rec = coaching.recommendation || coaching.suggestion?.recommendation;
-  const analysis = coaching.analysis;
-  const tip = coaching.tip || coaching.suggestion?.tip;
+/** How often a balanced strategy takes each action here. */
+function StrategyMix({ frequencies, played }) {
+  const mix = Object.entries(frequencies || {}).filter(([, f]) => f >= 0.02).sort((a, b) => b[1] - a[1]);
+  if (mix.length === 0) return null;
+  return (
+    <dl className="my-3 space-y-1.5 lg:my-4 lg:space-y-2">
+      {mix.map(([move, f]) => (
+        <div key={move} className="grid grid-cols-[3rem_1fr_2.5rem] items-center gap-2 text-xs lg:text-sm">
+          <dt className={move === played ? 'font-bold text-ivory' : 'text-gray-300'}>{MOVES[move]?.[0]}</dt>
+          <dd className="h-2 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full rounded-full" style={{ width: `${f * 100}%`, background: MOVES[move]?.[1] }} />
+          </dd>
+          <dd className="text-right font-semibold tabular-nums text-ivory">{Math.round(f * 100)}%</dd>
+        </div>
+      ))}
+      {played && <p className="text-xs text-gray-400">You chose to {played === 'allin' ? 'go all in' : played}.</p>}
+    </dl>
+  );
+}
 
-  if (!rec && !analysis) return null;
-
+export default function CoachingPanel({ coaching }) {
   const [expanded, setExpanded] = useState(false);
+  const analysis = coaching?.analysis;
+  const rec = coaching?.recommendation || coaching?.suggestion?.recommendation;
+  const tip = coaching?.tip || coaching?.suggestion?.tip;
+  if (!rec) {
+    return (
+      <p className="p-4 text-sm leading-relaxed text-gray-400">
+        On your turn, press Hint for advice before you act. After each decision, your feedback shows up here.
+      </p>
+    );
+  }
 
-  const qualityColors = {
-    optimal: 'border-green-500 bg-green-950/50',
-    acceptable: 'border-yellow-500 bg-yellow-950/50',
-    suboptimal: 'border-orange-500 bg-orange-950/50',
-    mistake: 'border-red-500 bg-red-950/50'
-  };
-
-  const qualityLabels = {
-    optimal: 'Great Play!',
-    acceptable: 'Okay Move',
-    suboptimal: 'Could Be Better',
-    mistake: 'Costly Mistake'
-  };
-
-  const qualityTextColors = {
-    optimal: 'text-green-400',
-    acceptable: 'text-yellow-400',
-    suboptimal: 'text-orange-400',
-    mistake: 'text-red-400'
-  };
-
-  const confidenceLabels = {
-    high: 'Strong recommendation',
-    medium: 'Moderate confidence',
-    low: 'Borderline — could go either way'
-  };
-
-  const confidenceColors = {
-    high: 'bg-green-600',
-    medium: 'bg-yellow-600',
-    low: 'bg-orange-600'
-  };
+  const [heading, color] = analysis ? QUALITY[analysis.quality] : ['Suggestion', '#e2bd6b'];
+  const math = rec.mathBreakdown;
 
   return (
-    <div className="coaching-overlay" onClick={(e) => { if (!expanded) onDismiss(); }}>
-      {/* Pre-action suggestion */}
-      {rec && !analysis && (
-        <div onClick={(e) => e.stopPropagation()}>
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <span className="text-gold font-bold text-sm">Coach Says:</span>
-              {rec.confidence && (
-                <span className={`text-[10px] px-2 py-0.5 rounded-full text-white ${confidenceColors[rec.confidence]}`}>
-                  {confidenceLabels[rec.confidence]}
-                </span>
-              )}
-            </div>
-          </div>
+    <div aria-live="polite" className="p-3 text-sm leading-relaxed animate-fade-in lg:p-4">
+      <div className="flex items-center gap-2 text-xs font-semibold lg:text-sm" style={{ color }}>
+        <span className="h-2 w-2 rounded-full" style={{ background: color }} />{heading}
+      </div>
+      <p className="mt-1.5 font-display text-lg font-semibold leading-snug text-ivory lg:text-[22px]">{analysis ? analysis.feedback : rec.plainAction}</p>
+      <StrategyMix frequencies={rec.frequencies} played={analysis?.playerAction} />
+      {!analysis && rec.confidence && <p className="mb-1 text-xs text-gray-400">{CONFIDENCE[rec.confidence]}</p>}
+      <p className="text-gray-300">{rec.reasoning}</p>
 
-          {/* Plain action recommendation */}
-          {rec.plainAction && (
-            <div className="bg-gold/10 border border-gold/30 rounded-lg px-3 py-2 mb-3">
-              <p className="text-gold text-sm font-semibold">{rec.plainAction}</p>
-              {rec.suggestedAmount && (
-                <p className="text-gold/70 text-xs mt-0.5">Suggested bet: ${rec.suggestedAmount}</p>
-              )}
-            </div>
-          )}
-
-          {/* Main reasoning */}
-          {rec.reasoning && (
-            <p className="text-gray-300 text-xs leading-relaxed mb-2">{rec.reasoning}</p>
-          )}
-
-          {/* Expandable "why" section */}
-          {rec.whyItMatters && (
-            <button
-              onClick={(e) => { e.stopPropagation(); setExpanded(!expanded); }}
-              className="w-full text-left"
-            >
-              <div className="flex items-center gap-1 text-blue-400 text-xs mb-1">
-                <span>{expanded ? '▼' : '▶'}</span>
-                <span className="font-semibold">Why does this matter?</span>
-              </div>
-              {expanded && (
-                <p className="text-gray-400 text-xs leading-relaxed pl-4 mb-2 animate-fade-in">{rec.whyItMatters}</p>
-              )}
-            </button>
-          )}
-
-          {/* Math breakdown for postflop */}
-          {rec.mathBreakdown && (
-            <div className="bg-gray-800/50 rounded-lg px-3 py-2 mt-2">
-              <div className="text-[10px] text-gray-500 uppercase tracking-wide mb-1">The Math</div>
-              <p className="text-gray-300 text-xs">{rec.mathBreakdown}</p>
-            </div>
-          )}
-
-          {/* Tip */}
-          {tip && (
-            <div className="mt-2 pt-2 border-t border-gray-700">
-              <p className="text-gray-400 text-xs italic leading-relaxed">{tip}</p>
-            </div>
-          )}
-
-          <div className="text-gray-600 text-[10px] mt-2">Tap outside to dismiss</div>
+      {expanded ? (
+        <div className="mt-3 space-y-2 border-t border-white/10 pt-3 text-gray-300 animate-fade-in">
+          {math && <p><span className="font-semibold text-ivory">The math. </span>{math}</p>}
+          <p><span className="font-semibold text-ivory">Why it matters. </span>{rec.whyItMatters}</p>
+          {tip && <p><span className="font-semibold text-ivory">At this table. </span>{tip}</p>}
         </div>
-      )}
-
-      {/* Post-action analysis */}
-      {analysis && (
-        <div className={`border-l-4 rounded-r-xl pl-3 ${qualityColors[analysis.quality] || 'border-gray-500'}`}
-             onClick={(e) => e.stopPropagation()}>
-          <div className="flex items-center gap-2 mb-2">
-            <span className={`font-bold text-sm ${qualityTextColors[analysis.quality]}`}>
-              {qualityLabels[analysis.quality] || 'Review'}
-            </span>
-          </div>
-
-          <p className="text-gray-200 text-sm mb-2">{analysis.feedback}</p>
-
-          {/* Detailed explanation */}
-          {analysis.detailedFeedback && (
-            <button
-              onClick={(e) => { e.stopPropagation(); setExpanded(!expanded); }}
-              className="w-full text-left"
-            >
-              <div className="flex items-center gap-1 text-blue-400 text-xs mb-1">
-                <span>{expanded ? '▼' : '▶'}</span>
-                <span className="font-semibold">Learn more about this</span>
-              </div>
-              {expanded && (
-                <p className="text-gray-400 text-xs leading-relaxed pl-4 animate-fade-in">{analysis.detailedFeedback}</p>
-              )}
-            </button>
-          )}
-
-          {/* Math */}
-          {analysis.mathBreakdown && expanded && (
-            <div className="bg-gray-800/50 rounded-lg px-3 py-2 mt-2 animate-fade-in">
-              <div className="text-[10px] text-gray-500 uppercase tracking-wide mb-1">The Math</div>
-              <p className="text-gray-300 text-xs">{analysis.mathBreakdown}</p>
-            </div>
-          )}
-
-          <div className="text-gray-600 text-[10px] mt-2">Tap outside to dismiss</div>
-        </div>
+      ) : (
+        <button onClick={() => setExpanded(true)} className="mt-2 text-xs font-semibold text-gold underline decoration-gold/40 underline-offset-4 hover:decoration-gold">
+          {math ? 'Show the math and why' : 'Show why'}
+        </button>
       )}
     </div>
   );

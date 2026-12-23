@@ -1,30 +1,63 @@
 const { Deck } = require('../../shared/deck');
 const { evaluateHand, compareHandValues } = require('../../shared/evaluator');
-const { GAME_STATES, ACTIONS, DEFAULT_CONFIG, POSITIONS } = require('../../shared/constants');
-const { HAND_RANK_NAMES } = require('../../shared/constants');
+const { GAME_STATES, ACTIONS, DEFAULT_CONFIG, HAND_RANK_NAMES, MIDDLE_POSITIONS } = require('../../shared/constants');
+
+const BETTING_STATES = new Set([
+  GAME_STATES.PREFLOP, GAME_STATES.FLOP, GAME_STATES.TURN, GAME_STATES.RIVER
+]);
+
+const pct = (count, total) => (total > 0 ? Math.round((count / total) * 100) : 0);
+
+function numberIn(value, min, max, fallback) {
+  const n = Number(value);
+  return value != null && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
+/** Config arrives from clients, so clamp everything to a playable table. */
+function sanitizeConfig(config) {
+  const c = config && typeof config === 'object' ? config : {};
+  const half = n => Math.round(n * 2) / 2;
+  const bigBlind = half(numberIn(c.bigBlind, 1, 1e6, DEFAULT_CONFIG.bigBlind));
+  const smallBlind = Math.min(bigBlind, half(numberIn(c.smallBlind, 0.5, 1e6, bigBlind / 2)));
+  return {
+    ...DEFAULT_CONFIG,
+    smallBlind,
+    bigBlind,
+    startingStack: Math.round(numberIn(c.startingStack, bigBlind * 2, bigBlind * 10000, bigBlind * 100)),
+    maxPlayers: Math.round(numberIn(c.maxPlayers, 2, 10, DEFAULT_CONFIG.maxPlayers)),
+    // Smallest chip in play. Half-dollar games need half-dollar chips.
+    chipUnit: Number.isInteger(smallBlind) && Number.isInteger(bigBlind) ? 1 : 0.5
+  };
+}
 
 class GameEngine {
   constructor(tableId, config = {}) {
     this.tableId = tableId;
-    this.config = { ...DEFAULT_CONFIG, ...config };
+    this.config = sanitizeConfig(config);
     this.players = new Map();
     this.seats = new Array(this.config.maxPlayers).fill(null);
     this.deck = new Deck();
     this.communityCards = [];
     this.pot = 0;
-    this.sidePots = [];
     this.state = GAME_STATES.WAITING;
     this.dealerIndex = 0;
+    this.sbIndex = -1;
+    this.bbIndex = -1;
     this.currentPlayerIndex = -1;
     this.currentBet = 0;
     this.minRaise = this.config.bigBlind;
     this.handNumber = 0;
     this.actionHistory = [];
     this.streetActions = [];
-    this.lastAggressor = -1;
+    // Players who have responded to the current bet level.
     this.playersActedThisStreet = new Set();
+    // Players who have had a turn this street, whatever has happened since.
+    this.hadTurnThisStreet = new Set();
     this.handHistory = [];
+    this.lastResult = null;
   }
+
+  // ---------------------------------------------------------------- seating
 
   addPlayer(playerId, name, isAI = false, aiType = null) {
     if (this.players.has(playerId)) return this.getPlayerSeat(playerId);
@@ -32,775 +65,600 @@ class GameEngine {
     const seatIndex = this.seats.findIndex(s => s === null);
     if (seatIndex === -1) return -1;
 
-    const player = {
+    this.players.set(playerId, {
       id: playerId,
       name: name || `Player ${seatIndex + 1}`,
       stack: this.config.startingStack,
+      startStack: this.config.startingStack,
       holeCards: [],
       bet: 0,
       totalBetThisHand: 0,
-      folded: false,
+      // Anyone who sits down mid-hand waits for the next deal.
+      dealtIn: false,
+      folded: this.isHandInProgress(),
       allIn: false,
+      leaving: false,
       isAI,
       aiType,
       seatIndex,
       connected: true,
+      handFlags: {},
       stats: {
         handsPlayed: 0,
-        vpip: 0,
-        pfr: 0,
-        aggression: 0,
-        foldToCbet: 0,
-        threeBet: 0,
-        wtsd: 0,
         vpipHands: 0,
         pfrHands: 0,
-        aggressionNumerator: 0,
-        aggressionDenominator: 0,
-        foldToCbetOpps: 0,
-        foldToCbetCount: 0,
+        betsAndRaises: 0,
+        calls: 0,
+        facedBet: 0,
+        foldedToBet: 0,
         threeBetOpps: 0,
         threeBetCount: 0,
-        wtsdOpps: 0,
-        wtsdCount: 0,
-        totalWinnings: 0
+        sawFlop: 0,
+        wentToShowdown: 0,
+        netProfit: 0
       }
-    };
-
-    this.players.set(playerId, player);
+    });
     this.seats[seatIndex] = playerId;
     return seatIndex;
   }
 
+  /**
+   * Take a player off the table. During a hand they are folded and keep their
+   * seat until it ends, so the chips they put in stay in the pot. Returns an
+   * action result when that fold moved the hand along, otherwise null.
+   */
   removePlayer(playerId) {
     const player = this.players.get(playerId);
-    if (!player) return;
+    if (!player) return null;
+
+    if (!this.isHandInProgress() || !player.dealtIn) {
+      this.unseat(player);
+      return null;
+    }
+
+    player.leaving = true;
+    if (player.folded || player.allIn) return null;
+
+    if (this.getCurrentPlayer()?.id === playerId) {
+      return this.processAction(playerId, { type: ACTIONS.FOLD });
+    }
+
+    // Out of turn: fold them, then see whether that ended the round or hand.
+    player.folded = true;
+    const result = this.newResult({ type: ACTIONS.FOLD, player: player.name, playerId });
+    this.recordAction(result.action);
+    if (this.getPlayersInHand().length === 1 || this.shouldAdvanceStreet()) {
+      this.moveOn(result);
+    }
+    return result;
+  }
+
+  unseat(player) {
     this.seats[player.seatIndex] = null;
-    this.players.delete(playerId);
+    this.players.delete(player.id);
   }
 
   getPlayerSeat(playerId) {
-    const player = this.players.get(playerId);
-    return player ? player.seatIndex : -1;
-  }
-
-  getActivePlayers() {
-    return this.getSeatedPlayers().filter(p => !p.folded && p.stack > 0 || (p.allIn && !p.folded));
+    return this.players.get(playerId)?.seatIndex ?? -1;
   }
 
   getSeatedPlayers() {
-    return this.seats
-      .filter(id => id !== null)
-      .map(id => this.players.get(id))
-      .filter(p => p);
+    return this.seats.map(id => this.players.get(id)).filter(Boolean);
+  }
+
+  getDealtPlayers() {
+    return this.getSeatedPlayers().filter(p => p.dealtIn);
   }
 
   getPlayersInHand() {
-    return this.getSeatedPlayers().filter(p => !p.folded);
+    return this.getDealtPlayers().filter(p => !p.folded);
   }
 
   getPlayersWhoCanAct() {
-    return this.getSeatedPlayers().filter(p => !p.folded && !p.allIn);
+    return this.getPlayersInHand().filter(p => !p.allIn);
+  }
+
+  isHandInProgress() {
+    return BETTING_STATES.has(this.state);
   }
 
   canStartHand() {
-    const seated = this.getSeatedPlayers();
-    return seated.filter(p => p.stack > 0).length >= this.config.minPlayers;
+    if (this.isHandInProgress()) return false;
+    // Broke players are topped up at the deal, so only seats matter here.
+    return this.getSeatedPlayers().filter(p => !p.leaving).length >= this.config.minPlayers;
   }
 
+  // ------------------------------------------------------------- hand setup
+
+  /**
+   * Deal a new hand. If the blinds put everyone all-in the hand can already be
+   * over when this returns; `lastResult` then holds the outcome.
+   */
   startHand() {
     if (!this.canStartHand()) return false;
+
+    for (const player of this.getSeatedPlayers()) {
+      if (player.leaving) this.unseat(player);
+    }
 
     this.handNumber++;
     this.deck.reset();
     this.communityCards = [];
     this.pot = 0;
-    this.sidePots = [];
     this.currentBet = 0;
     this.minRaise = this.config.bigBlind;
     this.actionHistory = [];
-    this.streetActions = [];
-    this.lastAggressor = -1;
-    this.playersActedThisStreet = new Set();
+    this.lastResult = null;
+    this.resetStreet();
 
-    // Remove busted players
-    for (const [id, player] of this.players) {
-      if (player.stack <= 0 && !player.isAI) {
-        player.stack = this.config.startingStack; // rebuy
-      } else if (player.stack <= 0 && player.isAI) {
-        player.stack = this.config.startingStack;
-      }
-    }
-
-    // Reset player states
-    for (const [id, player] of this.players) {
+    for (const player of this.players.values()) {
+      if (player.stack <= 0) player.stack = this.config.startingStack; // rebuy
+      player.startStack = player.stack;
       player.holeCards = [];
       player.bet = 0;
       player.totalBetThisHand = 0;
+      player.dealtIn = true;
       player.folded = false;
       player.allIn = false;
+      player.handFlags = {};
       player.stats.handsPlayed++;
     }
 
-    // Advance dealer
-    this.advanceDealer();
-
-    // Post blinds
+    this.dealerIndex = this.nextSeat(this.dealerIndex);
     this.postBlinds();
-
-    // Deal hole cards
-    this.dealHoleCards();
+    for (const player of this.getSeatedPlayers()) player.holeCards = this.deck.deal(2);
 
     this.state = GAME_STATES.PREFLOP;
-
-    // Set first player to act
     this.setFirstToAct();
 
+    if (this.shouldAdvanceStreet()) {
+      const result = this.newResult(null);
+      this.moveOn(result);
+      this.lastResult = result;
+    }
     return true;
   }
 
-  advanceDealer() {
-    const seated = this.getSeatedPlayers();
-    if (seated.length === 0) return;
-
-    let nextDealer = (this.dealerIndex + 1) % this.seats.length;
-    let attempts = 0;
-    while (this.seats[nextDealer] === null && attempts < this.seats.length) {
-      nextDealer = (nextDealer + 1) % this.seats.length;
-      attempts++;
-    }
-    this.dealerIndex = nextDealer;
-  }
-
   postBlinds() {
-    const seated = this.getSeatedPlayers();
-    if (seated.length < 2) return;
-
-    let sbIndex, bbIndex;
-
-    if (seated.length === 2) {
-      sbIndex = this.dealerIndex;
-      bbIndex = this.getNextActiveSeat(this.dealerIndex);
-    } else {
-      sbIndex = this.getNextActiveSeat(this.dealerIndex);
-      bbIndex = this.getNextActiveSeat(sbIndex);
-    }
-
-    const sbPlayer = this.players.get(this.seats[sbIndex]);
-    const bbPlayer = this.players.get(this.seats[bbIndex]);
-
-    if (sbPlayer) this.postBlind(sbPlayer, this.config.smallBlind);
-    if (bbPlayer) this.postBlind(bbPlayer, this.config.bigBlind);
-
+    const headsUp = this.getDealtPlayers().length === 2;
+    this.sbIndex = headsUp ? this.dealerIndex : this.nextSeat(this.dealerIndex);
+    this.bbIndex = this.nextSeat(this.sbIndex);
+    this.commit(this.playerAt(this.sbIndex), this.config.smallBlind);
+    this.commit(this.playerAt(this.bbIndex), this.config.bigBlind);
     this.currentBet = this.config.bigBlind;
-    this.sbIndex = sbIndex;
-    this.bbIndex = bbIndex;
   }
 
-  postBlind(player, amount) {
-    const actual = Math.min(amount, player.stack);
-    player.bet = actual;
-    player.totalBetThisHand = actual;
-    player.stack -= actual;
-    this.pot += actual;
+  /** Move up to `amount` from a player's stack into the pot. */
+  commit(player, amount) {
+    const paid = Math.min(amount, player.stack);
+    player.stack -= paid;
+    player.bet += paid;
+    player.totalBetThisHand += paid;
+    this.pot += paid;
     if (player.stack === 0) player.allIn = true;
+    return paid;
   }
 
-  dealHoleCards() {
-    for (const player of this.getSeatedPlayers()) {
-      player.holeCards = this.deck.deal(2);
-    }
+  playerAt(seatIndex) {
+    return this.players.get(this.seats[seatIndex]);
   }
 
-  getNextActiveSeat(fromIndex) {
-    let next = (fromIndex + 1) % this.seats.length;
-    let attempts = 0;
-    while (attempts < this.seats.length) {
-      if (this.seats[next] !== null) {
-        const player = this.players.get(this.seats[next]);
-        if (player && player.stack >= 0) return next;
-      }
-      next = (next + 1) % this.seats.length;
-      attempts++;
+  /** Next occupied, dealt-in seat clockwise that passes `test`; -1 if none. */
+  nextSeat(fromIndex, test = () => true) {
+    for (let step = 1; step <= this.seats.length; step++) {
+      const index = (fromIndex + step) % this.seats.length;
+      const player = this.playerAt(index);
+      if (player?.dealtIn && test(player)) return index;
     }
-    return fromIndex;
+    return -1;
   }
 
   setFirstToAct() {
-    const seated = this.getSeatedPlayers();
-    if (seated.length === 0) return;
-
-    let startIndex;
-    if (this.state === GAME_STATES.PREFLOP) {
-      if (seated.length === 2) {
-        startIndex = this.dealerIndex;
-      } else {
-        startIndex = this.getNextActiveSeat(this.bbIndex);
-      }
-    } else {
-      startIndex = this.getNextActiveSeat(this.dealerIndex);
-    }
-
-    // Find first player who can act
-    let idx = startIndex;
-    let attempts = 0;
-    while (attempts < this.seats.length) {
-      if (this.seats[idx] !== null) {
-        const player = this.players.get(this.seats[idx]);
-        if (player && !player.folded && !player.allIn) {
-          this.currentPlayerIndex = idx;
-          return;
-        }
-      }
-      idx = (idx + 1) % this.seats.length;
-      attempts++;
-    }
-
-    this.currentPlayerIndex = -1;
+    const from = this.state === GAME_STATES.PREFLOP ? this.bbIndex : this.dealerIndex;
+    this.currentPlayerIndex = this.nextSeat(from, p => !p.folded && !p.allIn);
   }
 
+  resetStreet() {
+    this.streetActions = [];
+    this.playersActedThisStreet = new Set();
+    this.hadTurnThisStreet = new Set();
+  }
+
+  // ---------------------------------------------------------------- actions
+
   getCurrentPlayer() {
-    if (this.currentPlayerIndex === -1) return null;
-    const playerId = this.seats[this.currentPlayerIndex];
-    return playerId ? this.players.get(playerId) : null;
+    if (!this.isHandInProgress() || this.currentPlayerIndex === -1) return null;
+    return this.playerAt(this.currentPlayerIndex) || null;
+  }
+
+  /**
+   * An all-in for less than a full raise does not reopen the betting: someone
+   * who has already acted may only raise again once they face a full raise.
+   */
+  canRaise(player) {
+    if (!player || !player.dealtIn || player.folded || player.allIn) return false;
+    const toCall = this.currentBet - player.bet;
+    if (player.stack <= toCall) return false;
+    // With everybody else all-in there is no one left to raise.
+    if (!this.getPlayersWhoCanAct().some(p => p.id !== player.id)) return false;
+    return !this.hadTurnThisStreet.has(player.id) || toCall >= this.minRaise;
   }
 
   getValidActions(playerId) {
     const player = this.players.get(playerId);
-    if (!player || player.folded || player.allIn) return [];
+    if (!player || !player.dealtIn || player.folded || player.allIn) return [];
 
-    const actions = [];
-    const toCall = this.currentBet - player.bet;
+    const toCall = Math.max(0, this.currentBet - player.bet);
+    const total = player.stack + player.bet;
+    const actions = [{ type: ACTIONS.FOLD }];
 
-    actions.push({ type: ACTIONS.FOLD });
+    if (toCall === 0) actions.push({ type: ACTIONS.CHECK });
+    else if (player.stack > toCall) actions.push({ type: ACTIONS.CALL, amount: toCall });
 
-    if (toCall === 0) {
-      actions.push({ type: ACTIONS.CHECK });
-    } else {
-      if (player.stack <= toCall) {
-        actions.push({ type: ACTIONS.ALL_IN, amount: player.stack + player.bet });
-      } else {
-        actions.push({ type: ACTIONS.CALL, amount: toCall });
-      }
+    if (this.canRaise(player)) {
+      const min = this.currentBet + this.minRaise;
+      if (total > min) actions.push({ type: ACTIONS.RAISE, min, max: total });
+      actions.push({ type: ACTIONS.ALL_IN, amount: total });
+    } else if (toCall > 0 && player.stack <= toCall) {
+      actions.push({ type: ACTIONS.ALL_IN, amount: total });
     }
-
-    if (player.stack > toCall) {
-      const minRaiseAmount = this.currentBet + this.minRaise;
-      const maxRaise = player.stack + player.bet;
-
-      if (maxRaise <= minRaiseAmount) {
-        actions.push({ type: ACTIONS.ALL_IN, amount: maxRaise });
-      } else {
-        actions.push({
-          type: ACTIONS.RAISE,
-          min: minRaiseAmount,
-          max: maxRaise
-        });
-        actions.push({ type: ACTIONS.ALL_IN, amount: maxRaise });
-      }
-    }
-
     return actions;
   }
 
+  newResult(action) {
+    return { success: true, action, advanceStreet: false, handComplete: false };
+  }
+
   processAction(playerId, action) {
+    const fail = error => ({ success: false, error });
     const player = this.players.get(playerId);
-    if (!player) return { success: false, error: 'Player not found' };
+    if (!player) return fail('Player not found');
+    if (this.getCurrentPlayer()?.id !== playerId) return fail('Not your turn');
 
-    const currentPlayer = this.getCurrentPlayer();
-    if (!currentPlayer || currentPlayer.id !== playerId) {
-      return { success: false, error: 'Not your turn' };
-    }
+    const toCall = Math.max(0, this.currentBet - player.bet);
+    const base = { player: player.name, playerId };
+    let played;
 
-    const result = { success: true, action: null, advanceStreet: false, handComplete: false };
-
-    switch (action.type) {
+    switch (action?.type) {
       case ACTIONS.FOLD:
         player.folded = true;
-        result.action = { type: ACTIONS.FOLD, player: player.name, playerId };
+        played = { type: ACTIONS.FOLD, ...base };
         break;
 
       case ACTIONS.CHECK:
-        if (this.currentBet > player.bet) {
-          return { success: false, error: 'Cannot check, there is a bet to call' };
-        }
-        result.action = { type: ACTIONS.CHECK, player: player.name, playerId };
+        if (toCall > 0) return fail('Cannot check, there is a bet to call');
+        played = { type: ACTIONS.CHECK, ...base };
         break;
 
-      case ACTIONS.CALL: {
-        const toCall = Math.min(this.currentBet - player.bet, player.stack);
-        player.stack -= toCall;
-        player.bet += toCall;
-        player.totalBetThisHand += toCall;
-        this.pot += toCall;
-        if (player.stack === 0) player.allIn = true;
-        result.action = { type: ACTIONS.CALL, amount: toCall, player: player.name, playerId };
-
-        // Track VPIP
-        if (this.state === GAME_STATES.PREFLOP) {
-          player.stats.vpipHands++;
-        }
+      case ACTIONS.CALL:
+        if (toCall === 0) return fail('There is nothing to call');
+        played = this.call(player, toCall, base);
         break;
-      }
 
+      case ACTIONS.BET:
       case ACTIONS.RAISE: {
-        const raiseAmount = action.amount;
-        if (raiseAmount < this.currentBet + this.minRaise && raiseAmount < player.stack + player.bet) {
-          return { success: false, error: `Minimum raise is ${this.currentBet + this.minRaise}` };
+        const unit = this.config.chipUnit;
+        const total = player.stack + player.bet;
+        const requested = Number(action.amount);
+        if (!Number.isFinite(requested)) return fail('Invalid raise amount');
+        const amount = requested >= total ? total : Math.round(requested / unit) * unit;
+        if (requested > total) return fail('Not enough chips');
+        if (!this.canRaise(player)) return fail('You can only call or fold here');
+        if (amount < this.currentBet + this.minRaise && amount < total) {
+          return fail(`Minimum raise is ${this.currentBet + this.minRaise}`);
         }
-        const additional = raiseAmount - player.bet;
-        if (additional > player.stack) {
-          return { success: false, error: 'Not enough chips' };
-        }
-
-        this.minRaise = raiseAmount - this.currentBet;
-        player.stack -= additional;
-        this.pot += additional;
-        player.bet = raiseAmount;
-        player.totalBetThisHand += additional;
-        this.currentBet = raiseAmount;
-        this.lastAggressor = player.seatIndex;
-        if (player.stack === 0) player.allIn = true;
-
-        result.action = { type: ACTIONS.RAISE, amount: raiseAmount, player: player.name, playerId };
-
-        // Track PFR / 3-bet
-        if (this.state === GAME_STATES.PREFLOP) {
-          player.stats.vpipHands++;
-          player.stats.pfrHands++;
-        }
-
-        // Track aggression
-        player.stats.aggressionNumerator++;
-        player.stats.aggressionDenominator++;
-
-        this.playersActedThisStreet = new Set();
-        this.playersActedThisStreet.add(playerId);
+        played = this.raiseTo(player, amount, base);
         break;
       }
 
-      case ACTIONS.ALL_IN: {
-        const allInAmount = player.stack;
-        const totalBet = player.bet + allInAmount;
-        if (totalBet > this.currentBet) {
-          this.minRaise = Math.max(this.minRaise, totalBet - this.currentBet);
-          this.currentBet = totalBet;
-          this.lastAggressor = player.seatIndex;
-          player.stats.aggressionNumerator++;
-          player.stats.aggressionDenominator++;
-          this.playersActedThisStreet = new Set();
-          this.playersActedThisStreet.add(playerId);
-        }
-        this.pot += allInAmount;
-        player.bet = totalBet;
-        player.totalBetThisHand += allInAmount;
-        player.stack = 0;
-        player.allIn = true;
-
-        if (this.state === GAME_STATES.PREFLOP) {
-          player.stats.vpipHands++;
-          player.stats.pfrHands++;
-        }
-
-        result.action = { type: ACTIONS.ALL_IN, amount: totalBet, player: player.name, playerId };
+      case ACTIONS.ALL_IN:
+        // Shoving over players who are all-in already is just a call.
+        if (player.stack <= toCall || (toCall > 0 && this.getPlayersWhoCanAct().length === 1)) played = this.call(player, toCall, base);
+        else if (!this.canRaise(player)) return fail('You can only call or fold here');
+        else played = this.raiseTo(player, player.stack + player.bet, base);
         break;
-      }
 
       default:
-        return { success: false, error: 'Invalid action' };
+        return fail('Invalid action');
     }
 
-    if (action.type !== ACTIONS.RAISE && action.type !== ACTIONS.ALL_IN) {
-      if (action.type === ACTIONS.CALL) {
-        player.stats.aggressionDenominator++;
-      }
-      this.playersActedThisStreet.add(playerId);
-    }
+    this.trackStats(player, played, toCall);
+    this.playersActedThisStreet.add(playerId);
+    this.hadTurnThisStreet.add(playerId);
+    this.recordAction(played);
 
-    this.streetActions.push(result.action);
-    this.actionHistory.push({ ...result.action, street: this.state });
-
-    // Check if hand is over (only one player left)
-    const playersInHand = this.getPlayersInHand();
-    if (playersInHand.length === 1) {
-      result.handComplete = true;
-      result.winners = this.resolveHandOnePlayer(playersInHand[0]);
-      this.state = GAME_STATES.HAND_COMPLETE;
-      this.recordHandHistory(result.winners);
-      return result;
-    }
-
-    // Check if we advance street
-    if (this.shouldAdvanceStreet()) {
-      result.advanceStreet = true;
-      const advResult = this.advanceStreet();
-      if (advResult.handComplete) {
-        result.handComplete = true;
-        result.winners = advResult.winners;
-        result.showdown = advResult.showdown;
-        this.recordHandHistory(result.winners);
-      }
+    const result = this.newResult(played);
+    if (this.getPlayersInHand().length === 1 || this.shouldAdvanceStreet()) {
+      this.moveOn(result);
     } else {
-      this.advanceToNextPlayer();
+      this.currentPlayerIndex = this.nextSeat(this.currentPlayerIndex, p => !p.folded && !p.allIn);
     }
-
     return result;
   }
+
+  call(player, toCall, base) {
+    const amount = this.commit(player, toCall);
+    // `raise` tells an all-in that raised apart from an all-in call.
+    return player.allIn
+      ? { type: ACTIONS.ALL_IN, amount: player.bet, raise: false, ...base }
+      : { type: ACTIONS.CALL, amount, ...base };
+  }
+
+  raiseTo(player, amount, base) {
+    const opening = this.currentBet === 0;
+    const increase = amount - this.currentBet;
+    this.commit(player, amount - player.bet);
+    if (increase >= this.minRaise) this.minRaise = increase;
+    this.currentBet = amount;
+    this.playersActedThisStreet = new Set();
+    if (player.allIn) return { type: ACTIONS.ALL_IN, amount, raise: true, ...base };
+    return { type: opening ? ACTIONS.BET : ACTIONS.RAISE, amount, raise: true, ...base };
+  }
+
+  recordAction(action) {
+    this.streetActions.push(action);
+    this.actionHistory.push({ ...action, street: this.state, pot: this.pot });
+  }
+
+  trackStats(player, action, toCall) {
+    const { stats, handFlags } = player;
+    const putChipsIn = action.type !== ACTIONS.FOLD && action.type !== ACTIONS.CHECK;
+    const once = (flag, stat) => {
+      if (!handFlags[flag]) { handFlags[flag] = true; stats[stat]++; }
+    };
+
+    if (this.state === GAME_STATES.PREFLOP) {
+      const priorRaises = this.actionHistory.filter(a => a.raise).length;
+      if (putChipsIn) once('vpip', 'vpipHands');
+      if (action.raise) once('pfr', 'pfrHands');
+      if (priorRaises === 1) {
+        once('threeBetOpp', 'threeBetOpps');
+        if (action.raise) once('threeBet', 'threeBetCount');
+      }
+    } else if (toCall > 0) {
+      stats.facedBet++;
+      if (action.type === ACTIONS.FOLD) stats.foldedToBet++;
+    }
+
+    if (action.raise) stats.betsAndRaises++;
+    else if (putChipsIn) stats.calls++;
+  }
+
+  // --------------------------------------------------------- street and pot
 
   shouldAdvanceStreet() {
     const canAct = this.getPlayersWhoCanAct();
     if (canAct.length === 0) return true;
-
-    // All players who can act have acted and bets are equal
-    const allActed = canAct.every(p => this.playersActedThisStreet.has(p.id));
-    const allBetsEqual = canAct.every(p => p.bet === this.currentBet);
-
-    return allActed && allBetsEqual;
+    if (canAct.length === 1) {
+      // Everyone else is all-in: the last player only acts if they owe chips.
+      const [last] = canAct;
+      const owed = Math.max(0, ...this.getPlayersInHand().filter(p => p !== last).map(p => p.bet));
+      return last.bet >= owed;
+    }
+    return canAct.every(p => this.playersActedThisStreet.has(p.id) && p.bet === this.currentBet);
   }
 
-  advanceToNextPlayer() {
-    let next = (this.currentPlayerIndex + 1) % this.seats.length;
-    let attempts = 0;
-    while (attempts < this.seats.length) {
-      if (this.seats[next] !== null) {
-        const player = this.players.get(this.seats[next]);
-        if (player && !player.folded && !player.allIn) {
-          this.currentPlayerIndex = next;
-          return;
-        }
-      }
-      next = (next + 1) % this.seats.length;
-      attempts++;
-    }
-    this.currentPlayerIndex = -1;
+  /** Finish the hand or deal the next street, running it out if betting is over. */
+  moveOn(result) {
+    if (this.getPlayersInHand().length === 1) return this.finishHand(result, false);
+
+    result.advanceStreet = true;
+    do {
+      if (this.state === GAME_STATES.RIVER) return this.finishHand(result, true);
+      this.dealNextStreet();
+    } while (this.getPlayersWhoCanAct().length <= 1);
+
+    this.setFirstToAct();
   }
 
-  advanceStreet() {
-    // Reset bets
-    for (const [id, player] of this.players) {
-      player.bet = 0;
-    }
+  dealNextStreet() {
+    for (const player of this.players.values()) player.bet = 0;
     this.currentBet = 0;
     this.minRaise = this.config.bigBlind;
-    this.streetActions = [];
-    this.playersActedThisStreet = new Set();
-    this.lastAggressor = -1;
+    this.resetStreet();
 
-    const result = { handComplete: false };
-
-    switch (this.state) {
-      case GAME_STATES.PREFLOP:
-        this.communityCards = this.deck.deal(3);
-        this.state = GAME_STATES.FLOP;
-        break;
-      case GAME_STATES.FLOP:
-        this.communityCards.push(this.deck.dealOne());
-        this.state = GAME_STATES.TURN;
-        break;
-      case GAME_STATES.TURN:
-        this.communityCards.push(this.deck.dealOne());
-        this.state = GAME_STATES.RIVER;
-        break;
-      case GAME_STATES.RIVER:
-        this.state = GAME_STATES.SHOWDOWN;
-        result.handComplete = true;
-        result.showdown = true;
-        result.winners = this.resolveShowdown();
-        this.state = GAME_STATES.HAND_COMPLETE;
-        return result;
-    }
-
-    // Check if only one player can act (rest all-in or one left)
-    const canAct = this.getPlayersWhoCanAct();
-    if (canAct.length <= 1) {
-      // Run out remaining cards if needed
-      const playersInHand = this.getPlayersInHand();
-      if (playersInHand.length > 1 && canAct.length === 0) {
-        // All remaining players are all-in, run out the board
-        while (this.communityCards.length < 5) {
-          this.communityCards.push(this.deck.dealOne());
-        }
-        this.state = GAME_STATES.SHOWDOWN;
-        result.handComplete = true;
-        result.showdown = true;
-        result.winners = this.resolveShowdown();
-        this.state = GAME_STATES.HAND_COMPLETE;
-        return result;
-      } else if (canAct.length === 1) {
-        this.setFirstToAct();
-      }
+    if (this.state === GAME_STATES.PREFLOP) {
+      this.communityCards = this.deck.deal(3);
+      this.state = GAME_STATES.FLOP;
+      for (const p of this.getPlayersInHand()) p.stats.sawFlop++;
     } else {
-      this.setFirstToAct();
+      this.communityCards.push(this.deck.dealOne());
+      this.state = this.state === GAME_STATES.FLOP ? GAME_STATES.TURN : GAME_STATES.RIVER;
     }
-
-    return result;
   }
 
-  resolveHandOnePlayer(winner) {
-    const potAmount = this.pot;
-    const stackBefore = winner.stack;
-    winner.stack += potAmount;
-    winner.stats.totalWinnings += potAmount;
-    const result = [{
-      playerId: winner.id,
-      name: winner.name,
-      amount: potAmount,
-      hand: null,
-      holeCards: winner.holeCards,
-      stackBefore,
-      stackAfter: winner.stack,
-      netGain: winner.stack - stackBefore
-    }];
+  finishHand(result, showdown) {
+    this.returnUncalledBet();
+    const pot = this.pot;
+    const winners = showdown ? this.resolveShowdown() : this.resolveUncontested();
     this.pot = 0;
-    return result;
+    this.currentPlayerIndex = -1;
+    this.state = GAME_STATES.HAND_COMPLETE;
+    this.wentToShowdown = showdown;
+
+    for (const w of winners) {
+      const player = this.players.get(w.playerId);
+      w.stackBefore = player.startStack;
+      w.stackAfter = player.stack;
+      w.netGain = player.stack - player.startStack;
+    }
+    for (const p of this.getDealtPlayers()) p.stats.netProfit += p.stack - p.startStack;
+
+    result.handComplete = true;
+    result.showdown = showdown;
+    result.winners = winners;
+    this.recordHandHistory(winners, pot);
+  }
+
+  /** Chips nobody could match go back to the bettor instead of being "won". */
+  returnUncalledBet() {
+    const [top, second] = this.getDealtPlayers().sort((a, b) => b.totalBetThisHand - a.totalBetThisHand);
+    const excess = top.totalBetThisHand - (second?.totalBetThisHand || 0);
+    if (excess <= 0) return;
+    top.stack += excess;
+    top.totalBetThisHand -= excess;
+    top.bet = Math.max(0, top.bet - excess);
+    this.pot -= excess;
+  }
+
+  resolveUncontested() {
+    const [winner] = this.getPlayersInHand();
+    winner.stack += this.pot;
+    return [{
+      playerId: winner.id, name: winner.name, amount: this.pot,
+      hand: null, holeCards: winner.holeCards
+    }];
   }
 
   resolveShowdown() {
-    const playersInHand = this.getPlayersInHand();
-    const winners = [];
+    const contenders = this.getPlayersInHand();
+    const hands = new Map(contenders.map(p => [p.id, evaluateHand(p.holeCards, this.communityCards)]));
+    const winners = new Map();
+    const unit = this.config.chipUnit;
+    // Odd chips go to the first winner left of the button.
+    const fromButton = p => (p.seatIndex - this.dealerIndex - 1 + this.seats.length) % this.seats.length;
 
-    if (playersInHand.length === 0) return winners;
+    for (const player of contenders) player.stats.wentToShowdown++;
 
-    // Snapshot stacks BEFORE distribution so we can show deltas
-    const stacksBefore = new Map();
-    for (const [id, p] of this.players) {
-      stacksBefore.set(id, p.stack);
-    }
+    for (const pot of this.calculatePots(contenders)) {
+      const best = pot.eligible.reduce((a, b) =>
+        compareHandValues(hands.get(b.id), hands.get(a.id)) > 0 ? b : a);
+      const tied = pot.eligible
+        .filter(p => compareHandValues(hands.get(p.id), hands.get(best.id)) === 0)
+        .sort((a, b) => fromButton(a) - fromButton(b));
 
-    // Fallback: if side pot calculation fails, use simple pot distribution
-    const totalPot = this.pot;
-    let distributed = 0;
-
-    try {
-      // Calculate side pots
-      const pots = this.calculateSidePots(playersInHand);
-
-      for (const pot of pots) {
-        const eligible = pot.eligible;
-        let bestEval = null;
-        let potWinners = [];
-
-        for (const player of eligible) {
-          const handEval = evaluateHand(player.holeCards, this.communityCards);
-          if (!handEval) continue; // skip if evaluation fails
-          if (!bestEval || compareHandValues(handEval, bestEval) > 0) {
-            bestEval = handEval;
-            potWinners = [{ player, eval: handEval }];
-          } else if (compareHandValues(handEval, bestEval) === 0) {
-            potWinners.push({ player, eval: handEval });
-          }
-        }
-
-        if (potWinners.length === 0) continue;
-
-        const share = Math.floor(pot.amount / potWinners.length);
-        const remainder = pot.amount - share * potWinners.length;
-
-        potWinners.forEach((pw, i) => {
-          const amount = share + (i === 0 ? remainder : 0);
-          pw.player.stack += amount;
-          pw.player.stats.totalWinnings += amount;
-          distributed += amount;
-
-          const existing = winners.find(w => w.playerId === pw.player.id);
-          if (existing) {
-            existing.amount += amount;
-          } else {
-            winners.push({
-              playerId: pw.player.id,
-              name: pw.player.name,
-              amount,
-              hand: pw.eval,
-              handName: HAND_RANK_NAMES[pw.eval.rank],
-              holeCards: pw.player.holeCards
-            });
-          }
-        });
-      }
-    } catch (err) {
-      console.error('Side pot calculation error:', err.message);
-    }
-
-    // Safety net: if pot wasn't fully distributed, give remainder to first winner
-    // or if no winners found, give to first non-folded player
-    if (distributed < totalPot) {
-      const undistributed = totalPot - distributed;
-      if (winners.length > 0) {
-        const firstWinner = playersInHand.find(p => p.id === winners[0].playerId);
-        if (firstWinner) {
-          firstWinner.stack += undistributed;
-          firstWinner.stats.totalWinnings += undistributed;
-          winners[0].amount += undistributed;
-        }
-      } else {
-        // No winners found at all — give pot to first non-folded player
-        const fallbackWinner = playersInHand[0];
-        if (fallbackWinner) {
-          fallbackWinner.stack += totalPot;
-          fallbackWinner.stats.totalWinnings += totalPot;
-          winners.push({
-            playerId: fallbackWinner.id,
-            name: fallbackWinner.name,
-            amount: totalPot,
-            hand: null,
-            handName: 'Winner',
-            holeCards: fallbackWinner.holeCards
-          });
-        }
+      const share = Math.floor(pot.amount / tied.length / unit) * unit;
+      let odd = pot.amount - share * tied.length;
+      for (const player of tied) {
+        const extra = Math.min(unit, odd);
+        odd -= extra;
+        player.stack += share + extra;
+        const entry = winners.get(player.id) || {
+          playerId: player.id,
+          name: player.name,
+          amount: 0,
+          hand: hands.get(player.id),
+          handName: HAND_RANK_NAMES[hands.get(player.id).rank],
+          holeCards: player.holeCards
+        };
+        entry.amount += share + extra;
+        winners.set(player.id, entry);
       }
     }
-
-    // Clear pot — it's been distributed
-    this.pot = 0;
-
-    // Add stack delta info to each winner
-    for (const w of winners) {
-      const before = stacksBefore.get(w.playerId) || 0;
-      const player = this.players.get(w.playerId);
-      w.stackBefore = before;
-      w.stackAfter = player ? player.stack : before + w.amount;
-      w.netGain = w.stackAfter - before;
-    }
-
-    // Track WTSD
-    for (const p of playersInHand) {
-      p.stats.wtsdOpps++;
-      p.stats.wtsdCount++;
-    }
-
-    return winners;
+    return [...winners.values()].sort((a, b) => b.amount - a.amount);
   }
 
-  calculateSidePots(playersInHand) {
-    // Get all unique bet levels from ALL players (including folded)
-    const allPlayers = [...this.players.values()];
-
-    // Get unique non-zero bet levels from players still in hand
-    const betLevels = [...new Set(playersInHand.map(p => p.totalBetThisHand))].sort((a, b) => a - b).filter(b => b > 0);
-
-    if (betLevels.length === 0) {
-      // Everyone has 0 bets — just return the whole pot
-      return [{ amount: this.pot, eligible: playersInHand }];
-    }
-
-    const pots = [];
-    let processedBet = 0;
-
-    for (const betLevel of betLevels) {
-      if (betLevel <= processedBet) continue;
-
-      // Players eligible for this pot level (non-folded with enough bet)
-      const eligible = playersInHand.filter(p => p.totalBetThisHand >= betLevel);
-
-      // Calculate pot amount from ALL players (including folded)
-      let potAmount = 0;
-      for (const p of allPlayers) {
-        const contrib = Math.min(p.totalBetThisHand, betLevel) - Math.min(p.totalBetThisHand, processedBet);
-        if (contrib > 0) potAmount += contrib;
-      }
-
-      if (potAmount > 0 && eligible.length > 0) {
-        pots.push({ amount: potAmount, eligible });
-      }
-      processedBet = betLevel;
-    }
-
-    // Safety: if no pots were created but pot > 0, create one pot for all
-    if (pots.length === 0 && this.pot > 0) {
-      pots.push({ amount: this.pot, eligible: playersInHand });
-    }
-
-    return pots;
+  /** Main pot and side pots, one layer per distinct all-in level. */
+  calculatePots(contenders) {
+    const levels = [...new Set(contenders.map(p => p.totalBetThisHand))].sort((a, b) => a - b);
+    const contributors = this.getDealtPlayers();
+    let below = 0;
+    return levels.map((level, i) => {
+      // A folded player can have put in more than the top remaining level.
+      const cap = i === levels.length - 1 ? Infinity : level;
+      const amount = contributors.reduce((sum, p) =>
+        sum + Math.max(0, Math.min(p.totalBetThisHand, cap) - below), 0);
+      below = level;
+      return { amount, eligible: contenders.filter(p => p.totalBetThisHand >= level) };
+    });
   }
 
-  recordHandHistory(winners) {
+  recordHandHistory(winners, pot) {
     this.handHistory.push({
       handNumber: this.handNumber,
-      players: this.getSeatedPlayers().map(p => ({
+      players: this.getDealtPlayers().map(p => ({
         id: p.id,
         name: p.name,
+        isAI: p.isAI,
         position: this.getPlayerPosition(p.seatIndex),
         holeCards: [...p.holeCards],
         stack: p.stack,
+        net: p.stack - p.startStack,
         folded: p.folded,
         totalBetThisHand: p.totalBetThisHand
       })),
       communityCards: [...this.communityCards],
       actions: [...this.actionHistory],
       winners,
-      pot: winners.reduce((sum, w) => sum + w.amount, 0)
+      showdown: this.wentToShowdown,
+      pot
     });
-
-    // Keep last 100 hands
-    if (this.handHistory.length > 100) {
-      this.handHistory = this.handHistory.slice(-100);
-    }
+    if (this.handHistory.length > 100) this.handHistory.shift();
   }
 
-  getPlayerPosition(seatIndex) {
-    const seated = this.getSeatedPlayers();
-    const numPlayers = seated.length;
-    if (numPlayers === 0) return 'BTN';
+  // ------------------------------------------------------------------ views
 
+  getPlayerPosition(seatIndex) {
     if (seatIndex === this.dealerIndex) return 'BTN';
     if (seatIndex === this.sbIndex) return 'SB';
     if (seatIndex === this.bbIndex) return 'BB';
 
-    // Build the full ring position labels based on player count
-    // Positions between BB and BTN (acting order after BB)
-    const fullPositions = {
-      3: ['UTG'],
-      4: ['UTG', 'CO'],
-      5: ['UTG', 'MP', 'CO'],
-      6: ['UTG', 'MP', 'CO'],
-      7: ['UTG', 'UTG+1', 'MP', 'CO'],
-      8: ['UTG', 'UTG+1', 'MP', 'HJ', 'CO'],
-      9: ['UTG', 'UTG+1', 'UTG+2', 'MP', 'HJ', 'CO'],
-      10: ['UTG', 'UTG+1', 'UTG+2', 'MP', 'MP+1', 'HJ', 'CO']
-    };
-    const positions = fullPositions[Math.min(numPlayers, 10)] || fullPositions[10];
-    let posIdx = 0;
-    let current = this.getNextActiveSeat(this.bbIndex);
-    while (current !== this.dealerIndex && posIdx < positions.length) {
-      if (current === seatIndex) return positions[posIdx];
-      current = this.getNextActiveSeat(current);
-      posIdx++;
+    const labels = MIDDLE_POSITIONS[this.getDealtPlayers().length] || [];
+    let seat = this.bbIndex;
+    for (const label of labels) {
+      seat = this.nextSeat(seat);
+      if (seat === seatIndex) return label;
     }
     return 'MP';
   }
 
-  getGameState(forPlayerId = null) {
-    const players = this.getSeatedPlayers().map(p => ({
-      id: p.id,
-      name: p.name,
-      stack: p.stack,
-      bet: p.bet,
-      folded: p.folded,
-      allIn: p.allIn,
-      isAI: p.isAI,
-      seatIndex: p.seatIndex,
-      position: this.getPlayerPosition(p.seatIndex),
-      isDealer: p.seatIndex === this.dealerIndex,
-      isSB: p.seatIndex === this.sbIndex,
-      isBB: p.seatIndex === this.bbIndex,
-      connected: p.connected,
-      holeCards: (forPlayerId === p.id || this.state === GAME_STATES.HAND_COMPLETE) ? p.holeCards : [],
-      stats: {
-        handsPlayed: p.stats.handsPlayed,
-        vpip: p.stats.vpipHands > 0 ? Math.round(p.stats.vpipHands / p.stats.handsPlayed * 100) : 0,
-        pfr: p.stats.pfrHands > 0 ? Math.round(p.stats.pfrHands / p.stats.handsPlayed * 100) : 0,
-        aggression: p.stats.aggressionDenominator > 0 ? +(p.stats.aggressionNumerator / p.stats.aggressionDenominator).toFixed(1) : 0,
-        totalWinnings: p.stats.totalWinnings
-      }
-    }));
+  /**
+   * Whether `viewerId` may see a player's hole cards. Everyone sees their own
+   * and anything tabled at showdown. Once a hand is over the bots also reveal
+   * theirs, as a study aid; a human's mucked hand always stays private.
+   */
+  canSeeCards(player, viewerId) {
+    if (player.id === viewerId) return true;
+    if (this.state !== GAME_STATES.HAND_COMPLETE) return false;
+    return player.isAI || (this.wentToShowdown && !player.folded);
+  }
 
+  getStats(player) {
+    const s = player.stats;
+    return {
+      handsPlayed: s.handsPlayed,
+      vpip: pct(s.vpipHands, s.handsPlayed),
+      pfr: pct(s.pfrHands, s.handsPlayed),
+      aggression: +(s.betsAndRaises / Math.max(1, s.calls)).toFixed(1),
+      threeBet: pct(s.threeBetCount, s.threeBetOpps),
+      foldToBet: pct(s.foldedToBet, s.facedBet),
+      facedBet: s.facedBet,
+      wtsd: pct(s.wentToShowdown, s.sawFlop),
+      netProfit: s.netProfit
+    };
+  }
+
+  getGameState(forPlayerId = null) {
+    const complete = this.state === GAME_STATES.HAND_COMPLETE;
     return {
       tableId: this.tableId,
       state: this.state,
-      players,
+      players: this.getSeatedPlayers().map(p => ({
+        id: p.id,
+        name: p.name,
+        stack: p.stack,
+        bet: p.bet,
+        totalBetThisHand: p.totalBetThisHand,
+        dealtIn: p.dealtIn,
+        folded: p.folded,
+        allIn: p.allIn,
+        isAI: p.isAI,
+        aiType: p.aiType,
+        seatIndex: p.seatIndex,
+        position: this.getPlayerPosition(p.seatIndex),
+        isDealer: p.seatIndex === this.dealerIndex,
+        isSB: p.seatIndex === this.sbIndex,
+        isBB: p.seatIndex === this.bbIndex,
+        connected: p.connected,
+        canRaise: this.canRaise(p),
+        net: complete && p.dealtIn ? p.stack - p.startStack : 0,
+        holeCards: this.canSeeCards(p, forPlayerId) ? p.holeCards : [],
+        stats: this.getStats(p)
+      })),
       communityCards: this.communityCards,
       pot: this.pot,
       currentBet: this.currentBet,
+      minRaiseTo: this.currentBet + this.minRaise,
       currentPlayerIndex: this.currentPlayerIndex,
       currentPlayerId: this.getCurrentPlayer()?.id || null,
       dealerIndex: this.dealerIndex,
@@ -811,20 +669,17 @@ class GameEngine {
     };
   }
 
-  getUpdatedStats(playerId) {
-    const player = this.players.get(playerId);
-    if (!player) return null;
-    return {
-      handsPlayed: player.stats.handsPlayed,
-      vpip: player.stats.handsPlayed > 0 ? Math.round(player.stats.vpipHands / player.stats.handsPlayed * 100) : 0,
-      pfr: player.stats.handsPlayed > 0 ? Math.round(player.stats.pfrHands / player.stats.handsPlayed * 100) : 0,
-      aggression: player.stats.aggressionDenominator > 0 ? +(player.stats.aggressionNumerator / player.stats.aggressionDenominator).toFixed(1) : 0,
-      foldToCbet: player.stats.foldToCbetOpps > 0 ? Math.round(player.stats.foldToCbetCount / player.stats.foldToCbetOpps * 100) : 0,
-      threeBet: player.stats.threeBetOpps > 0 ? Math.round(player.stats.threeBetCount / player.stats.threeBetOpps * 100) : 0,
-      wtsd: player.stats.wtsdOpps > 0 ? Math.round(player.stats.wtsdCount / player.stats.wtsdOpps * 100) : 0,
-      totalWinnings: player.stats.totalWinnings,
-      netProfit: player.stats.totalWinnings - (player.stats.handsPlayed * 0)
-    };
+  /** Hand history as `viewerId` is allowed to see it. */
+  getHandHistory(viewerId) {
+    return this.handHistory.map(hand => {
+      const hidden = p => p.id !== viewerId && !p.isAI && (p.folded || !hand.showdown);
+      const hiddenIds = new Set(hand.players.filter(hidden).map(p => p.id));
+      return {
+        ...hand,
+        players: hand.players.map(p => (hiddenIds.has(p.id) ? { ...p, holeCards: [] } : p)),
+        winners: hand.winners.map(w => (hiddenIds.has(w.playerId) ? { ...w, holeCards: [] } : w))
+      };
+    });
   }
 }
 

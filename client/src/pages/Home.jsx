@@ -1,30 +1,49 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from '../components/QRCode';
-
-const API = import.meta.env.PROD ? '' : 'http://localhost:3000';
+import Icon from '../components/Icon';
+import { art } from '../utils/art';
 
 const STACK_TYPES = [
-  { label: 'Short', desc: '50 BB', multiplier: 50, color: 'text-orange-400' },
-  { label: 'Standard', desc: '100 BB', multiplier: 100, color: 'text-blue-400' },
-  { label: 'Deep', desc: '200 BB', multiplier: 200, color: 'text-purple-400' },
-  { label: 'Ultra Deep', desc: '300 BB', multiplier: 300, color: 'text-red-400' },
+  { label: 'Short', desc: '50 BB', multiplier: 50 },
+  { label: 'Standard', desc: '100 BB', multiplier: 100 },
+  { label: 'Deep', desc: '200 BB', multiplier: 200 },
+  { label: 'Ultra deep', desc: '300 BB', multiplier: 300 },
 ];
 
 const BLIND_LEVELS = [
-  { label: '$0.50/$1', sb: 0.5, bb: 1 },
-  { label: '$1/$2', sb: 1, bb: 2 },
-  { label: '$1/$3', sb: 1, bb: 3 },
-  { label: '$2/$5', sb: 2, bb: 5 },
-  { label: '$5/$10', sb: 5, bb: 10 },
-  { label: '$10/$20', sb: 10, bb: 20 },
-  { label: '$25/$50', sb: 25, bb: 50 },
+  { label: '0.50/1', sb: 0.5, bb: 1 },
+  { label: '1/2', sb: 1, bb: 2 },
+  { label: '1/3', sb: 1, bb: 3 },
+  { label: '2/5', sb: 2, bb: 5 },
+  { label: '5/10', sb: 5, bb: 10 },
+  { label: '10/20', sb: 10, bb: 20 },
+  { label: '25/50', sb: 25, bb: 50 },
 ];
+
+/** A row of mutually exclusive choices. */
+function Choices({ label, options, value, onChange, columns }) {
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-medium text-gray-300">{label}</legend>
+      <div className="grid gap-1 rounded-xl border border-white/10 bg-black/40 p-1" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
+        {options.map((option, i) => (
+          <button key={option.label} type="button" aria-pressed={value === i} onClick={() => onChange(i)}
+            className={`rounded-lg px-1 py-1.5 text-center transition-colors ${value === i ? 'btn-gold' : 'text-ivory/80 hover:bg-white/10'}`}>
+            <span className="block text-[13px] font-semibold leading-tight">{option.label}</span>
+            {option.desc && <span className="block text-[11px] opacity-70">{option.desc}</span>}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 export default function Home({ playerName, setPlayerName }) {
   const navigate = useNavigate();
   const [name, setName] = useState(playerName);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [showJoin, setShowJoin] = useState(false);
   const [stackType, setStackType] = useState(1);
@@ -37,7 +56,9 @@ export default function Home({ playerName, setPlayerName }) {
 
   const selectedStack = STACK_TYPES[stackType];
   const selectedBlinds = BLIND_LEVELS[blindLevel];
-  const buyIn = customBuyIn ? parseInt(customBuyIn) : selectedStack.multiplier * selectedBlinds.bb;
+  const defaultBuyIn = selectedStack.multiplier * selectedBlinds.bb;
+  const minBuyIn = selectedBlinds.bb * 10;
+  const buyIn = customBuyIn ? Math.max(minBuyIn, parseInt(customBuyIn, 10) || defaultBuyIn) : defaultBuyIn;
   const effectiveBB = Math.round(buyIn / selectedBlinds.bb);
 
   const saveName = () => {
@@ -55,58 +76,42 @@ export default function Home({ playerName, setPlayerName }) {
     };
   };
 
-  const startQuickPlay = async (aiCount = 3) => {
+  /** Ask the server for a table; returns its id, or null if that failed. */
+  const openTable = async (path, body = {}) => {
     setLoading(true);
-    const pName = saveName();
+    setFailed(false);
+    saveName();
     try {
-      const res = await fetch(`${API}/api/quick-play`, {
+      const res = await fetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerName: pName, aiCount, config: getConfig() })
+        body: JSON.stringify({ config: getConfig(), ...body })
       });
-      const data = await res.json();
-      navigate(`/table/${data.tableId}`);
+      if (!res.ok) throw new Error(`Server answered ${res.status}`);
+      return (await res.json()).tableId;
     } catch (e) {
       console.error(e);
+      setFailed(true);
+      return null;
+    } finally {
       setLoading(false);
     }
+  };
+
+  const startQuickPlay = async (aiCount) => {
+    const id = await openTable('/api/quick-play', { aiCount });
+    if (id) navigate(`/table/${id}`);
   };
 
   const startTraining = async () => {
-    setLoading(true);
-    const pName = saveName();
-    try {
-      const res = await fetch(`${API}/api/training`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerName: pName, config: getConfig() })
-      });
-      const data = await res.json();
-      navigate(`/table/${data.tableId}?training=1`);
-    } catch (e) {
-      console.error(e);
-      setLoading(false);
-    }
+    const id = await openTable('/api/training');
+    if (id) navigate(`/table/${id}?training=1`);
   };
 
+  // Shows the share link first instead of going straight to the table.
   const createMultiplayer = async () => {
-    setLoading(true);
-    const pName = saveName();
-    try {
-      const res = await fetch(`${API}/api/tables`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config: getConfig() })
-      });
-      const data = await res.json();
-      const link = `${window.location.origin}/table/${data.tableId}`;
-      setShareLink(link);
-      setLoading(false);
-      // Don't navigate yet — show the share link
-    } catch (e) {
-      console.error(e);
-      setLoading(false);
-    }
+    const id = await openTable('/api/tables');
+    if (id) setShareLink(`${window.location.origin}/table/${id}`);
   };
 
   const copyLink = () => {
@@ -121,15 +126,11 @@ export default function Home({ playerName, setPlayerName }) {
   };
 
   // Detect if running as PWA
-  const [isPWA, setIsPWA] = useState(false);
-  const [isMobileDevice, setIsMobileDevice] = useState(false);
   const [showInstallTip, setShowInstallTip] = useState(false);
 
   useEffect(() => {
     const pwa = window.navigator.standalone || window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches;
     const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-    setIsPWA(pwa);
-    setIsMobileDevice(mobile);
     setShowInstallTip(mobile && !pwa);
   }, []);
 
@@ -162,289 +163,104 @@ export default function Home({ playerName, setPlayerName }) {
       saveName();
       // Support both full URLs and just the table code
       const code = joinCode.trim().includes('/table/')
-        ? joinCode.trim().split('/table/')[1]
+        ? joinCode.trim().split('/table/')[1].split(/[?#/]/)[0]
         : joinCode.trim();
       navigate(`/table/${code}`);
     }
   };
 
+  const link = 'flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-ivory';
+
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-gradient-to-b from-gray-950 via-felt-dark to-gray-950 overflow-y-auto">
-      {/* Logo */}
-      <div className="mb-4 text-center">
-        <div className="text-5xl font-black tracking-tight mb-2">
-          <span className="text-white">POKER</span>
-          <span className="text-gold"> TRAINER</span>
-        </div>
-        <p className="text-gray-400 text-sm">Master No-Limit Hold'em with real-time coaching</p>
-      </div>
+    <div className="room h-full w-full overflow-y-auto bg-ink" style={{
+      backgroundImage: `linear-gradient(90deg, #0a0c13 0%, rgba(10,12,19,0.95) 26%, rgba(10,12,19,0.5) 40%, rgba(10,12,19,0) 54%), url(${art('hero')})`,
+      backgroundSize: 'cover', backgroundPosition: 'right center'
+    }}>
+      <main className="home flex min-h-full flex-col justify-center gap-5 px-6 py-6 lg:px-16">
+        <header>
+          <h1 className="whitespace-nowrap font-display text-5xl font-semibold leading-none text-ivory lg:text-7xl">Poker Trainer</h1>
+          <p className="mt-2 text-gray-300 lg:mt-3 lg:text-lg">No-Limit Hold’em, with a coach at your side.</p>
+        </header>
 
-      {/* Add to Home Screen prompt — mobile only, not in PWA */}
-      {showInstallTip && (
-        <div className="w-full max-w-sm mb-4 rounded-xl overflow-hidden border border-gold/30"
-          style={{ background: 'linear-gradient(135deg, rgba(212,175,55,0.1), rgba(212,175,55,0.02))' }}>
-          <div className="px-4 py-3 flex items-start gap-3">
-            <div className="text-2xl mt-0.5">📲</div>
-            <div className="flex-1">
-              <div className="text-gold font-bold text-sm mb-1">Install for Full-Screen Play</div>
-              <div className="text-gray-300 text-xs leading-relaxed">
-                {/iPhone|iPad/i.test(navigator.userAgent) ? (
-                  <>Tap <span className="text-white font-bold">Share</span> (the box with arrow) → <span className="text-white font-bold">Add to Home Screen</span> to play without the browser bar.</>
-                ) : (
-                  <>Tap the <span className="text-white font-bold">⋮ menu</span> → <span className="text-white font-bold">Install app</span> or <span className="text-white font-bold">Add to Home Screen</span> for full-screen play.</>
-                )}
-              </div>
-            </div>
-            <button
-              onClick={() => setShowInstallTip(false)}
-              className="text-gray-500 text-lg leading-none mt-0.5 active:text-white"
-            >×</button>
-          </div>
-        </div>
-      )}
-
-      {/* Name Input */}
-      <div className="w-full max-w-sm mb-4">
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Enter your name"
-          className="w-full bg-gray-800/50 border border-gray-700 rounded-xl px-4 py-3 text-center text-lg text-white placeholder-gray-500 focus:outline-none focus:border-gold/50 transition-colors"
-          maxLength={20}
-        />
-      </div>
-
-      {/* Stack Depth Selector */}
-      <div className="w-full max-w-sm mb-3">
-        <div className="text-xs text-gray-500 uppercase tracking-wide mb-2 text-center">Stack Depth</div>
-        <div className="grid grid-cols-4 gap-1.5">
-          {STACK_TYPES.map((s, i) => (
-            <button
-              key={i}
-              onClick={() => setStackType(i)}
-              className={`py-2 px-2 rounded-lg text-center transition-all ${
-                stackType === i
-                  ? 'bg-gold text-black font-bold ring-2 ring-gold/50'
-                  : 'bg-gray-800 text-gray-300 border border-gray-700'
-              }`}
-            >
-              <div className="text-xs font-bold">{s.label}</div>
-              <div className={`text-[10px] ${stackType === i ? 'text-black/60' : s.color}`}>
-                {s.desc}
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Blind Level Selector */}
-      <div className="w-full max-w-sm mb-3">
-        <div className="text-xs text-gray-500 uppercase tracking-wide mb-2 text-center">Blinds</div>
-        <div className="flex flex-wrap gap-1.5 justify-center">
-          {BLIND_LEVELS.map((b, i) => (
-            <button
-              key={i}
-              onClick={() => setBlindLevel(i)}
-              className={`py-2 px-2.5 rounded-lg text-center transition-all ${
-                blindLevel === i
-                  ? 'bg-gold text-black font-bold ring-2 ring-gold/50'
-                  : 'bg-gray-800 text-gray-300 border border-gray-700'
-              }`}
-            >
-              <div className="text-[10px] font-bold">{b.label}</div>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Custom Buy-in */}
-      <div className="w-full max-w-sm mb-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-500 shrink-0">Or custom $:</span>
-          <input
-            type="number"
-            value={customBuyIn}
-            onChange={(e) => setCustomBuyIn(e.target.value)}
-            placeholder={`${selectedStack.multiplier * selectedBlinds.bb}`}
-            className="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-gold/50"
-            min={selectedBlinds.bb * 10}
-          />
-          {customBuyIn && (
-            <button
-              onClick={() => setCustomBuyIn('')}
-              className="text-xs text-gray-500 active:text-white"
-            >
-              Reset
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Buy-in Summary */}
-      <div className="w-full max-w-sm mb-4 text-center">
-        <div className="text-xs text-gray-500">
-          Buy-in: <span className="text-white font-bold">${buyIn.toLocaleString()}</span>
-          <span className="text-gray-600 mx-1">•</span>
-          <span className={effectiveBB >= 200 ? 'text-red-400' : effectiveBB >= 150 ? 'text-purple-400' : effectiveBB >= 80 ? 'text-blue-400' : 'text-orange-400'}>{effectiveBB} BB</span>
-          <span className="text-gray-600 mx-1">•</span>
-          {selectedBlinds.label} blinds
-          {effectiveBB >= 150 && <span className="text-purple-400 ml-1">(Deep)</span>}
-        </div>
-      </div>
-
-      {/* Share Link Panel */}
-      {shareLink && (
-        <div className="w-full max-w-sm mb-4 bg-gray-800 border border-gold/30 rounded-xl p-4 animate-slide-up">
-          <div className="text-xs text-gold font-semibold mb-2">Share this link with friends:</div>
-          <div className="flex gap-2">
-            <input
-              readOnly
-              value={shareLink}
-              className="flex-1 bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-300 font-mono truncate"
-              onClick={(e) => e.target.select()}
-            />
-            <button
-              onClick={copyLink}
-              className={`px-4 py-2 rounded-lg text-sm font-bold transition-colors ${
-                copied ? 'bg-green-600 text-white' : 'bg-gold text-black'
-              }`}
-            >
-              {copied ? 'Copied!' : 'Copy'}
-            </button>
-          </div>
-          <button
-            onClick={goToTable}
-            className="w-full mt-3 bg-green-600 text-white font-bold py-3 rounded-xl text-sm active:scale-[0.98] transition-transform"
-          >
-            Join Your Table
-          </button>
-        </div>
-      )}
-
-      {/* Mode Buttons */}
-      <div className="w-full max-w-sm space-y-3">
-        <button
-          onClick={() => startQuickPlay(9)}
-          disabled={loading}
-          className="w-full bg-gradient-to-r from-gold-dark to-gold text-black font-bold py-4 px-6 rounded-xl text-lg active:scale-[0.98] transition-transform disabled:opacity-50 shadow-lg shadow-gold/20"
-        >
-          Play vs AI
-        </button>
-
-        <button
-          onClick={createMultiplayer}
-          disabled={loading}
-          className="w-full bg-gradient-to-r from-blue-700 to-blue-500 text-white font-bold py-4 px-6 rounded-xl text-lg active:scale-[0.98] transition-transform disabled:opacity-50"
-        >
-          Create Multiplayer Table
-        </button>
-
-        <button
-          onClick={() => setShowJoin(!showJoin)}
-          className="w-full bg-gray-800 border border-gray-600 text-white font-bold py-4 px-6 rounded-xl text-lg active:scale-[0.98] transition-transform"
-        >
-          Join Table
-        </button>
-
-        {showJoin && (
-          <div className="flex gap-2 animate-slide-up">
-            <input
-              type="text"
-              value={joinCode}
-              onChange={(e) => setJoinCode(e.target.value)}
-              placeholder="Table code or link"
-              className="flex-1 bg-gray-800 border border-gray-600 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-gold/50"
-            />
-            <button
-              onClick={joinMultiplayer}
-              className="bg-green-600 text-white font-bold px-6 py-3 rounded-xl active:scale-95 transition-transform"
-            >
-              Go
-            </button>
-          </div>
-        )}
-
-        <button
-          onClick={startTraining}
-          disabled={loading}
-          className="w-full bg-gradient-to-r from-emerald-700 to-emerald-500 text-white font-bold py-4 px-6 rounded-xl text-lg active:scale-[0.98] transition-transform disabled:opacity-50"
-        >
-          Training Mode
-        </button>
-      </div>
-
-      {/* Loading */}
-      {loading && !shareLink && (
-        <div className="mt-6 text-gold animate-pulse-soft">Setting up table...</div>
-      )}
-
-      {/* Guides */}
-      <div className="w-full max-w-sm mt-3 space-y-2">
-        <button
-          onClick={() => navigate('/hand-chart')}
-          className="w-full bg-gray-800/50 border border-gray-700 text-gray-300 font-semibold py-3 px-6 rounded-xl text-sm active:scale-[0.98] transition-transform flex items-center justify-center gap-2"
-        >
-          <span className="text-gold">🃏</span> Hand Strength Chart — Which Hands to Play
-        </button>
-        <button
-          onClick={() => navigate('/guide')}
-          className="w-full bg-gray-800/50 border border-gray-700 text-gray-300 font-semibold py-3 px-6 rounded-xl text-sm active:scale-[0.98] transition-transform flex items-center justify-center gap-2"
-        >
-          <span className="text-gold">📖</span> Strategy Guide — Learn Poker from Scratch
-        </button>
-      </div>
-
-      {/* Play on Mobile */}
-      <div className="w-full max-w-sm mt-3">
-        <button
-          onClick={() => setShowMobileShare(!showMobileShare)}
-          className="w-full bg-gray-800/50 border border-gray-700 text-gray-300 font-semibold py-3 px-6 rounded-xl text-sm active:scale-[0.98] transition-transform flex items-center justify-center gap-2"
-        >
-          <span className="text-gold">📱</span> Play on Mobile — QR Code &amp; Link
-        </button>
-
-        {showMobileShare && (
-          <div className="mt-2 bg-gray-800 border border-gray-700 rounded-xl p-4 animate-slide-up">
-            <p className="text-xs text-gray-400 text-center mb-3">
-              Scan this QR code with your phone or share the link
+        {showInstallTip && (
+          <div className="flex items-start gap-3 rounded-xl border border-gold/35 bg-black/50 px-4 py-3 text-sm text-gray-300">
+            <p className="flex-1">
+              <strong className="text-gold">Play full screen.</strong>{' '}
+              {/iPhone|iPad/i.test(navigator.userAgent)
+                ? <>Tap Share, then Add to Home Screen.</>
+                : <>Open the browser menu, then choose Install app or Add to Home Screen.</>}
             </p>
-
-            {/* QR Code */}
-            <div className="flex justify-center mb-3">
-              <QRCode value={MOBILE_URL} size={160} />
-            </div>
-
-            {/* URL display */}
-            <div className="bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 mb-3">
-              <p className="text-xs text-gray-300 font-mono text-center truncate">{MOBILE_URL}</p>
-            </div>
-
-            {/* Action buttons */}
-            <div className="flex gap-2">
-              <button
-                onClick={copyMobileLink}
-                className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition-colors ${
-                  mobileCopied ? 'bg-green-600 text-white' : 'bg-gold text-black'
-                }`}
-              >
-                {mobileCopied ? 'Copied!' : 'Copy Link'}
-              </button>
-              <button
-                onClick={shareMobileLink}
-                className="flex-1 bg-blue-600 text-white py-2.5 rounded-xl text-sm font-bold active:scale-[0.98] transition-transform"
-              >
-                Share
-              </button>
-            </div>
+            <button aria-label="Dismiss" onClick={() => setShowInstallTip(false)} className="text-gray-400 hover:text-ivory"><Icon name="close" size={18} /></button>
           </div>
         )}
-      </div>
 
-      {/* Footer */}
-      <div className="mt-auto pt-6 text-center text-gray-600 text-xs">
-        <p>Real-time coaching &bull; AI opponents &bull; Multiplayer</p>
-      </div>
+        <section className="setup space-y-3 lg:space-y-4">
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium text-gray-300">Your name</span>
+            <input type="text" value={name} maxLength={20} placeholder="Player" onChange={e => setName(e.target.value)}
+              className="field w-full px-4 py-2.5 text-base" />
+          </label>
+          <Choices label="Stack depth" options={STACK_TYPES} value={stackType} onChange={setStackType} columns={4} />
+          <Choices label="Blinds, in dollars" options={BLIND_LEVELS} value={blindLevel} onChange={setBlindLevel} columns={7} />
+          <label className="flex items-center gap-3 text-sm text-gray-300">
+            <span className="shrink-0 font-medium">Buy-in</span>
+            <span className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">$</span>
+              <input type="number" min={minBuyIn} value={customBuyIn} placeholder={defaultBuyIn}
+                onChange={e => setCustomBuyIn(e.target.value)} className="field w-28 py-1.5 pl-6 pr-2 tabular-nums" />
+            </span>
+            <span className="tabular-nums text-gray-400">${buyIn.toLocaleString()}, {effectiveBB} big blinds</span>
+          </label>
+        </section>
+
+        <section className="start space-y-3">
+          <button onClick={() => startQuickPlay(9)} disabled={loading} className="btn btn-gold h-14 w-full text-lg">Play vs AI</button>
+          <button onClick={startTraining} disabled={loading} className="btn btn-green h-14 w-full text-lg">Training Mode</button>
+          <div className="grid grid-cols-2 gap-3">
+            <button onClick={createMultiplayer} disabled={loading} className="btn btn-slate h-12 text-[15px]">Host a table</button>
+            <button onClick={() => setShowJoin(!showJoin)} aria-expanded={showJoin} className="btn btn-slate h-12 text-[15px]">Join a table</button>
+          </div>
+
+          {showJoin && (
+            <form className="flex animate-slide-up gap-2" onSubmit={e => { e.preventDefault(); joinMultiplayer(); }}>
+              <input type="text" value={joinCode} autoFocus onChange={e => setJoinCode(e.target.value)} placeholder="Table code or link"
+                className="field min-w-0 flex-1 px-4 py-2.5" />
+              <button className="btn btn-gold px-6">Join</button>
+            </form>
+          )}
+
+          {shareLink && (
+            <div className="animate-slide-up rounded-xl border border-gold/35 bg-black/60 p-4">
+              <p className="mb-2 text-sm font-medium text-ivory">Your table is ready. Send this link to friends.</p>
+              <div className="flex gap-2">
+                <input readOnly value={shareLink} onClick={e => e.target.select()} aria-label="Table link" className="field min-w-0 flex-1 px-3 py-2 text-sm" />
+                <button onClick={copyLink} className="btn btn-slate px-4 text-sm">{copied ? 'Copied' : 'Copy'}</button>
+              </div>
+              <button onClick={goToTable} className="btn btn-gold mt-3 w-full py-2.5">Take your seat</button>
+            </div>
+          )}
+
+          {failed && <p role="alert" className="text-sm text-red-300">Could not reach the server. Please try again.</p>}
+          {loading && <p className="animate-pulse-soft text-sm text-gold">Setting up the table…</p>}
+
+          <nav className="-mx-2 flex flex-wrap gap-x-1">
+            <button onClick={() => navigate('/hand-chart')} className={link}><Icon name="chart" size={17} />Hand chart</button>
+            <button onClick={() => navigate('/guide')} className={link}><Icon name="book" size={17} />Strategy guide</button>
+            <button onClick={() => setShowMobileShare(!showMobileShare)} aria-expanded={showMobileShare} className={link}><Icon name="phone" size={17} />Play on your phone</button>
+          </nav>
+
+          {showMobileShare && (
+            <div className="flex animate-slide-up items-center gap-4 rounded-xl border border-white/15 bg-black/60 p-4">
+              <QRCode value={MOBILE_URL} size={112} />
+              <div className="min-w-0 flex-1 space-y-2 text-sm">
+                <p className="text-gray-300">Scan the code with your phone, or send yourself the link.</p>
+                <button onClick={copyMobileLink} className="btn btn-slate w-full py-2">{mobileCopied ? 'Copied' : 'Copy link'}</button>
+                <button onClick={shareMobileLink} className="btn btn-slate w-full py-2">Share</button>
+              </div>
+            </div>
+          )}
+        </section>
+      </main>
     </div>
   );
 }

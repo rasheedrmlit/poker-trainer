@@ -1,5 +1,5 @@
 const SUIT_SYMBOLS = { h: '\u2665', d: '\u2666', c: '\u2663', s: '\u2660' };
-const SUIT_COLORS = { h: '#ef4444', d: '#3b82f6', c: '#22c55e', s: '#111827' };
+const SUIT_COLORS = { h: '#c41e2e', d: '#1d5bb8', c: '#17733d', s: '#14161c' };
 const SUIT_NAMES = { h: 'hearts', d: 'diamonds', c: 'clubs', s: 'spades' };
 
 export function formatCard(card) {
@@ -21,6 +21,12 @@ export function formatChips(amount) {
   if (amount >= 10000) return `$${(amount / 1000).toFixed(1)}K`;
   if (Number.isInteger(amount)) return `$${amount}`;
   return `$${amount.toFixed(2)}`;
+}
+
+/** Signed amount, e.g. +$12 or -$4. */
+export function formatNet(amount) {
+  const sign = amount > 0 ? '+' : amount < 0 ? '-' : '';
+  return sign + formatChips(Math.abs(amount || 0));
 }
 
 export function getPositionColor(position) {

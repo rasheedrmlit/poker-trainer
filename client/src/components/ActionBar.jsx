@@ -1,321 +1,213 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Icon from './Icon';
 import { formatChips } from '../utils/cards';
+import { useIsMobile } from '../hooks/useIsMobile';
 
-function useIsMobile() {
-  const [m, setM] = useState(false);
-  useEffect(() => {
-    const c = () => setM(window.innerHeight < 500 && window.innerWidth > window.innerHeight);
-    c(); window.addEventListener('resize', c);
-    return () => window.removeEventListener('resize', c);
-  }, []);
-  return m;
+const BUTTONS = { fold: 'btn-slate', check: 'btn-green', call: 'btn-green', raise: 'btn-gold' };
+
+const PRESETS = [
+  { label: 'Min', size: 'min' },
+  { label: '⅓ pot', size: 1 / 3 },
+  { label: '½ pot', size: 0.5 },
+  { label: '¾ pot', size: 0.75 },
+  { label: 'Pot', size: 1 },
+  { label: 'All in', size: 'max' }
+];
+
+function ActionButton({ kind, label, detail, hotkey, onClick, compact }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-keyshortcuts={hotkey}
+      className={`btn min-w-0 flex-1 ${BUTTONS[kind]}`}
+      style={{ height: compact ? 38 : 56, fontSize: compact ? 14 : 18 }}
+    >
+      <span>{label}</span>
+      {detail && <span className="font-bold tabular-nums">{detail}</span>}
+      {!compact && <kbd className="ml-1 hidden rounded border border-current px-1.5 font-poker text-[10px] font-medium leading-4 opacity-50 lg:inline">{hotkey}</kbd>}
+    </button>
+  );
 }
 
 export default function ActionBar({
-  gameState, playerId, isMyTurn, myPlayer,
-  onAction, onGetSuggestion, showCoaching, onToggleCoaching
+  gameState, isMyTurn, myPlayer, onAction, onGetSuggestion, showCoaching, onToggleCoaching
 }) {
-  const [raiseAmount, setRaiseAmount] = useState(0);
-  const [showRaiseSlider, setShowRaiseSlider] = useState(false);
-  const isMobile = useIsMobile();
+  const compact = useIsMobile();
+  const [raising, setRaising] = useState(false);
+  const [amount, setAmount] = useState(0);
+  const [draft, setDraft] = useState(null); // text being typed, before it is clamped
 
-  const validActions = useMemo(() => {
-    if (!isMyTurn || !myPlayer || !gameState) return [];
-
-    const actions = [];
-    const toCall = gameState.currentBet - (myPlayer.bet || 0);
-
-    actions.push({ type: 'fold' });
-
-    if (toCall === 0) {
-      actions.push({ type: 'check' });
-    } else {
-      if (myPlayer.stack <= toCall) {
-        actions.push({ type: 'allin', amount: myPlayer.stack + (myPlayer.bet || 0) });
-      } else {
-        actions.push({ type: 'call', amount: toCall });
-      }
-    }
-
-    if (myPlayer.stack > toCall) {
-      const bb = gameState.config?.bigBlind || 2;
-      const minRaise = gameState.currentBet + bb;
-      const maxRaise = myPlayer.stack + (myPlayer.bet || 0);
-      if (maxRaise > minRaise) {
-        actions.push({ type: 'raise', min: minRaise, max: maxRaise });
-      }
-    }
-
-    return actions;
+  const options = useMemo(() => {
+    if (!isMyTurn || !myPlayer) return null;
+    const toCall = Math.max(0, gameState.currentBet - myPlayer.bet);
+    const max = myPlayer.stack + myPlayer.bet;
+    return {
+      toCall,
+      callAmount: Math.min(toCall, myPlayer.stack),
+      callIsAllIn: toCall >= myPlayer.stack,
+      canRaise: myPlayer.canRaise,
+      min: Math.min(gameState.minRaiseTo, max),
+      max,
+      // Chips in the middle once we have called; pot-sized bets build on this.
+      potAfterCall: gameState.pot + toCall,
+      opening: gameState.currentBet === 0
+    };
   }, [isMyTurn, myPlayer, gameState]);
 
-  const raiseAction = validActions.find(a => a.type === 'raise');
-  const callAction = validActions.find(a => a.type === 'call');
-  const canCheck = validActions.some(a => a.type === 'check');
-  const canFold = validActions.some(a => a.type === 'fold');
-  const allinAction = validActions.find(a => a.type === 'allin');
+  // Every decision starts with the panel closed at the minimum size.
+  const decision = isMyTurn ? `${gameState.handNumber}:${gameState.actionHistory.length}` : null;
+  useEffect(() => {
+    setRaising(false);
+    setDraft(null);
+    if (options) setAmount(options.min);
+  }, [decision]);
 
-  const handleRaise = () => {
-    if (raiseAction) {
-      const amount = Math.max(raiseAction.min, Math.min(raiseAmount, raiseAction.max));
-      onAction({ type: 'raise', amount });
-      setShowRaiseSlider(false);
+  const clamp = useCallback(value => Math.min(options.max, Math.max(options.min, value)), [options]);
+
+  const presetAmount = (size) => {
+    if (size === 'min') return options.min;
+    if (size === 'max') return options.max;
+    const unit = gameState.config?.chipUnit || 1;
+    return clamp(Math.round((gameState.currentBet + options.potAfterCall * size) / unit) * unit);
+  };
+
+  const commitDraft = () => {
+    const value = parseFloat(draft);
+    const next = Number.isFinite(value) ? clamp(value) : amount;
+    setAmount(next);
+    setDraft(null);
+    return next;
+  };
+
+  const act = useCallback((action) => {
+    setRaising(false);
+    onAction(action);
+  }, [onAction]);
+
+  const pressRaise = () => {
+    // With nothing to choose between, the button simply shoves.
+    if (options.min >= options.max) act({ type: 'allin' });
+    else if (!raising) setRaising(true);
+    else {
+      const to = draft === null ? amount : commitDraft();
+      act(to >= options.max ? { type: 'allin' } : { type: 'raise', amount: to });
     }
   };
 
-  const handlePresetRaise = (multiplier) => {
-    if (raiseAction) {
-      const pot = gameState.pot;
-      let amount;
-      if (multiplier === 'min') amount = raiseAction.min;
-      else if (multiplier === 'pot') amount = pot + (gameState.currentBet || 0);
-      else if (multiplier === 'allin') amount = raiseAction.max;
-      else amount = Math.round(pot * multiplier);
+  const pressCall = () => act({ type: options.toCall === 0 ? 'check' : 'call' });
 
-      amount = Math.max(raiseAction.min, Math.min(amount, raiseAction.max));
-      setRaiseAmount(amount);
-    }
+  useEffect(() => {
+    if (!options) return;
+    const onKey = (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input[type=text], input[type=number], textarea')) return;
+      const key = e.key.toLowerCase();
+      if (key === 'f') act({ type: 'fold' });
+      else if (key === 'c') pressCall();
+      else if (key === 'r' && options.canRaise) pressRaise();
+      else if (key === 'h') onGetSuggestion();
+      else if (key === 'escape') setRaising(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const shell = {
+    background: 'linear-gradient(180deg, #191d28 0%, #0d0f16 100%)',
+    boxShadow: '0 -1px 0 rgba(226,189,107,0.28), 0 -12px 30px rgba(0,0,0,0.45)'
   };
 
-  useMemo(() => {
-    if (raiseAction) {
-      setRaiseAmount(raiseAction.min);
-    }
-  }, [raiseAction?.min]);
-
-  if (!isMyTurn || gameState?.state === 'hand_complete' || gameState?.state === 'waiting') {
+  if (!options) {
+    const status = gameState.state === 'waiting' ? 'Waiting for another player to join'
+      : gameState.state === 'hand_complete' ? 'Hand complete'
+        : myPlayer && !myPlayer.dealtIn ? 'You will be dealt in next hand'
+          : myPlayer?.folded ? 'You folded' : 'Waiting for the other players';
     return (
-      <div className="safe-bottom border-t border-gray-800/50 px-4 py-3" style={{
-        background: 'linear-gradient(180deg, rgba(15,15,25,0.95) 0%, rgba(10,10,18,0.98) 100%)',
-      }}>
-        <div className="flex items-center justify-between">
-          <div className="text-gray-500 text-sm font-medium">
-            {gameState?.state === 'waiting'
-              ? 'Waiting for players...'
-              : gameState?.state === 'hand_complete'
-                ? 'Hand complete'
-                : 'Waiting for opponent...'}
-          </div>
+      <div className="safe-bottom z-30" style={shell}>
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-4" style={{ height: compact ? 44 : 70 }}>
+          <span className="text-sm text-gray-400">{status}</span>
           <button
             onClick={onToggleCoaching}
-            className={`text-xs px-3 py-1.5 rounded-lg transition-all font-bold ${
-              showCoaching
-                ? 'bg-gold/20 text-gold border border-gold/30'
-                : 'bg-gray-800/80 text-gray-500 border border-gray-700/50'
-            }`}
+            aria-pressed={showCoaching}
+            className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold ${showCoaching ? 'border-gold/50 text-gold' : 'border-white/15 text-gray-400'}`}
           >
-            Coach {showCoaching ? 'ON' : 'OFF'}
+            Coach {showCoaching ? 'on' : 'off'}
           </button>
         </div>
       </div>
     );
   }
 
+  const unit = gameState.config?.chipUnit || 1;
+  const filled = options.max > options.min ? ((amount - options.min) / (options.max - options.min)) * 100 : 100;
+  const noun = options.opening ? 'Bet' : 'Raise to';
+  const shoveOnly = options.min >= options.max;
+
   return (
-    <div className="safe-bottom z-30 border-t border-gray-800/50" style={{
-      background: 'linear-gradient(180deg, rgba(15,15,25,0.95) 0%, rgba(10,10,18,0.98) 100%)',
-    }}>
-      {/* Raise slider panel */}
-      {showRaiseSlider && raiseAction && (
-        <div className="px-4 pt-3 pb-2 border-b border-gray-800/50 animate-slide-up">
-          <div className="flex items-center gap-3 mb-2.5">
-            <span className="text-gray-400 text-xs font-medium w-10">Raise</span>
-            <div className="flex-1 relative">
-              <input
-                type="range"
-                min={raiseAction.min}
-                max={raiseAction.max}
-                step={gameState.config?.bigBlind || 2}
-                value={raiseAmount}
-                onChange={(e) => setRaiseAmount(parseInt(e.target.value))}
-                className="w-full h-2 appearance-none rounded-full bg-gray-700 outline-none"
-                style={{
-                  background: `linear-gradient(90deg, #d4af37 0%, #d4af37 ${((raiseAmount - raiseAction.min) / (raiseAction.max - raiseAction.min)) * 100}%, #374151 ${((raiseAmount - raiseAction.min) / (raiseAction.max - raiseAction.min)) * 100}%, #374151 100%)`
-                }}
-              />
-            </div>
-            {/* Editable amount input */}
-            <div className="relative w-20">
-              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-gold/60 text-sm font-bold pointer-events-none">$</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={raiseAction.min}
-                max={raiseAction.max}
-                value={raiseAmount}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value);
-                  if (!isNaN(val)) {
-                    setRaiseAmount(Math.max(raiseAction.min, Math.min(val, raiseAction.max)));
-                  }
-                }}
-                onBlur={() => {
-                  setRaiseAmount(Math.max(raiseAction.min, Math.min(raiseAmount, raiseAction.max)));
-                }}
-                className="w-full bg-gray-800 border border-gold/30 rounded-lg text-gold font-black text-sm text-right pr-2 pl-5 py-1.5 outline-none focus:border-gold/60 focus:ring-1 focus:ring-gold/30 appearance-none"
-                style={{ MozAppearance: 'textfield' }}
-              />
-            </div>
+    <div className="safe-bottom z-30" style={shell}>
+      {raising && options.canRaise && (
+        <div className={`mx-auto flex max-w-4xl flex-wrap items-center gap-x-3 gap-y-2 px-3 animate-slide-up ${compact ? 'pt-1.5' : 'pt-3'}`}>
+          <div className="flex gap-1">
+            {PRESETS.map(p => {
+              const value = presetAmount(p.size);
+              return (
+                <button
+                  key={p.label}
+                  onClick={() => { setDraft(null); setAmount(value); }}
+                  className={`rounded-lg px-2 font-semibold active:scale-95 ${compact ? 'h-8 text-[11px]' : 'h-9 px-3 text-xs'} ${
+                    value === amount ? 'btn-gold' : 'border border-white/10 bg-white/5 text-ivory hover:bg-white/10'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
           </div>
-          <div className="flex gap-1.5">
-            {[
-              { label: 'Min', val: 'min' },
-              { label: '1/3', val: 0.33 },
-              { label: '1/2', val: 0.5 },
-              { label: '3/4', val: 0.75 },
-              { label: 'Pot', val: 'pot' },
-              { label: 'All-in', val: 'allin', red: true },
-            ].map(p => (
-              <button
-                key={p.label}
-                onClick={() => handlePresetRaise(p.val)}
-                className={`flex-1 text-[10px] font-bold py-1.5 rounded-lg active:scale-95 transition-all ${
-                  p.red
-                    ? 'bg-red-900/60 text-red-300 border border-red-700/30'
-                    : 'bg-gray-800/80 text-gray-300 border border-gray-700/30'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
+          <input
+            type="range"
+            aria-label={`${noun} amount`}
+            min={options.min}
+            max={options.max}
+            step={unit}
+            value={amount}
+            onChange={(e) => { setDraft(null); setAmount(parseFloat(e.target.value)); }}
+            className="h-2 min-w-[100px] flex-1 appearance-none rounded-full"
+            style={{ background: `linear-gradient(90deg, #e2bd6b ${filled}%, #2b3142 ${filled}%)` }}
+          />
+          <label className="relative">
+            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-gray-400">$</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label="Exact amount"
+              value={draft ?? amount}
+              onChange={(e) => setDraft(e.target.value)}
+              onFocus={(e) => e.target.select()}
+              onBlur={() => draft !== null && commitDraft()}
+              onKeyDown={(e) => { if (e.key === 'Enter') pressRaise(); if (e.key === 'Escape') setRaising(false); }}
+              className={`field w-24 pl-6 pr-2 text-right font-bold tabular-nums ${compact ? 'h-8 text-sm' : 'h-9'}`}
+            />
+          </label>
         </div>
       )}
 
-      {/* Main action buttons */}
-      <div className="flex gap-2 px-3 py-2" style={isMobile ? { gap: 4, padding: '4px 8px' } : {}}>
-        {/* Coaching hint button */}
+      <div className="mx-auto flex max-w-4xl px-3" style={{ gap: compact ? 6 : 10, paddingTop: compact ? 5 : 10, paddingBottom: compact ? 3 : 6 }}>
         <button
           onClick={onGetSuggestion}
-          className="flex items-center justify-center rounded-xl text-gold font-bold active:scale-95 transition-transform"
-          style={{
-            width: isMobile ? 28 : 44,
-            fontSize: isMobile ? 12 : 18,
-            background: 'linear-gradient(135deg, rgba(212,175,55,0.15), rgba(212,175,55,0.05))',
-            border: '1px solid rgba(212,175,55,0.25)',
-            borderRadius: isMobile ? 8 : 12,
-          }}
-          title="Get coaching hint"
+          title="Get coaching hint (H)"
+          className="flex shrink-0 items-center gap-1.5 rounded-xl border border-gold/50 font-semibold text-gold transition-colors hover:bg-gold/10"
+          style={{ height: compact ? 38 : 56, padding: compact ? '0 12px' : '0 20px', fontSize: compact ? 13 : 15 }}
         >
-          ?
+          <Icon name="bulb" size={compact ? 15 : 18} /> Hint
         </button>
-
-        {/* Fold */}
-        {canFold && (
-          <button
-            onClick={() => onAction({ type: 'fold' })}
-            className="flex-1 min-w-0 font-black active:scale-95 transition-all"
-            style={{
-              padding: isMobile ? '6px 4px' : '14px 8px',
-              fontSize: isMobile ? 11 : 16,
-              borderRadius: isMobile ? 8 : 12,
-              background: 'linear-gradient(180deg, #dc2626 0%, #b91c1c 100%)',
-              boxShadow: '0 4px 12px rgba(220,38,38,0.3), inset 0 1px 0 rgba(255,255,255,0.15)',
-              color: '#fff',
-              textShadow: '0 1px 2px rgba(0,0,0,0.3)',
-            }}
-          >
-            Fold
-          </button>
-        )}
-
-        {/* Check */}
-        {canCheck && (
-          <button
-            onClick={() => onAction({ type: 'check' })}
-            className="flex-1 min-w-0 font-black active:scale-95 transition-all"
-            style={{
-              padding: isMobile ? '6px 4px' : '14px 8px',
-              fontSize: isMobile ? 11 : 16,
-              borderRadius: isMobile ? 8 : 12,
-              background: 'linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%)',
-              boxShadow: '0 4px 12px rgba(37,99,235,0.3), inset 0 1px 0 rgba(255,255,255,0.15)',
-              color: '#fff',
-              textShadow: '0 1px 2px rgba(0,0,0,0.3)',
-            }}
-          >
-            Check
-          </button>
-        )}
-
-        {/* Call */}
-        {callAction && (
-          <button
-            onClick={() => onAction({ type: 'call', amount: callAction.amount })}
-            className="flex-1 min-w-0 font-black active:scale-95 transition-all flex flex-col items-center"
-            style={{
-              padding: isMobile ? '4px 4px' : '10px 8px',
-              fontSize: isMobile ? 11 : 16,
-              borderRadius: isMobile ? 8 : 12,
-              background: 'linear-gradient(180deg, #16a34a 0%, #15803d 100%)',
-              boxShadow: '0 4px 12px rgba(22,163,74,0.3), inset 0 1px 0 rgba(255,255,255,0.15)',
-              color: '#fff',
-              textShadow: '0 1px 2px rgba(0,0,0,0.3)',
-            }}
-          >
-            <span>Call</span>
-            <span style={{ fontSize: isMobile ? 8 : 10, opacity: 0.8, fontWeight: 700 }}>{formatChips(callAction.amount)}</span>
-          </button>
-        )}
-
-        {/* All-in (when can't raise) */}
-        {allinAction && !raiseAction && (
-          <button
-            onClick={() => onAction({ type: 'allin', amount: allinAction.amount })}
-            className="flex-1 min-w-0 font-black active:scale-95 transition-all flex flex-col items-center"
-            style={{
-              padding: isMobile ? '4px 4px' : '10px 8px',
-              fontSize: isMobile ? 11 : 16,
-              borderRadius: isMobile ? 8 : 12,
-              background: 'linear-gradient(180deg, #dc2626 0%, #991b1b 100%)',
-              boxShadow: '0 4px 12px rgba(220,38,38,0.4), inset 0 1px 0 rgba(255,255,255,0.15)',
-              color: '#fff',
-              textShadow: '0 1px 2px rgba(0,0,0,0.3)',
-            }}
-          >
-            <span>All In</span>
-            <span style={{ fontSize: isMobile ? 8 : 10, opacity: 0.8, fontWeight: 700 }}>{formatChips(allinAction.amount)}</span>
-          </button>
-        )}
-
-        {/* Raise */}
-        {raiseAction && (
-          <>
-            {showRaiseSlider ? (
-              <button
-                onClick={handleRaise}
-                className="flex-1 min-w-0 font-black active:scale-95 transition-all flex flex-col items-center"
-                style={{
-                  padding: isMobile ? '4px 4px' : '10px 8px',
-                  fontSize: isMobile ? 11 : 16,
-                  borderRadius: isMobile ? 8 : 12,
-                  background: 'linear-gradient(180deg, #eab308 0%, #ca8a04 100%)',
-                  boxShadow: '0 4px 12px rgba(234,179,8,0.3), inset 0 1px 0 rgba(255,255,255,0.2)',
-                  color: '#1a1a2e',
-                  textShadow: '0 1px 0 rgba(255,255,255,0.2)',
-                }}
-              >
-                <span>Raise</span>
-                <span style={{ fontSize: isMobile ? 8 : 10, opacity: 0.7, fontWeight: 700 }}>{formatChips(raiseAmount)}</span>
-              </button>
-            ) : (
-              <button
-                onClick={() => setShowRaiseSlider(true)}
-                className="flex-1 min-w-0 font-black active:scale-95 transition-all"
-                style={{
-                  padding: isMobile ? '6px 4px' : '14px 8px',
-                  fontSize: isMobile ? 11 : 16,
-                  borderRadius: isMobile ? 8 : 12,
-                  background: 'linear-gradient(180deg, #eab308 0%, #ca8a04 100%)',
-                  boxShadow: '0 4px 12px rgba(234,179,8,0.3), inset 0 1px 0 rgba(255,255,255,0.2)',
-                  color: '#1a1a2e',
-                  textShadow: '0 1px 0 rgba(255,255,255,0.2)',
-                }}
-              >
-                Raise
-              </button>
-            )}
-          </>
+        <ActionButton compact={compact} kind="fold" label="Fold" hotkey="F" onClick={() => act({ type: 'fold' })} />
+        {options.toCall === 0
+          ? <ActionButton compact={compact} kind="check" label="Check" hotkey="C" onClick={pressCall} />
+          : <ActionButton compact={compact} kind="call" label={options.callIsAllIn ? 'Call all in' : 'Call'}
+              detail={formatChips(options.callAmount)} hotkey="C" onClick={pressCall} />}
+        {options.canRaise && (
+          <ActionButton compact={compact} kind="raise" hotkey="R" onClick={pressRaise}
+            label={shoveOnly || (raising && amount >= options.max) ? 'All in' : raising ? noun : options.opening ? 'Bet' : 'Raise'}
+            detail={shoveOnly ? formatChips(options.max) : raising ? formatChips(amount) : null} />
         )}
       </div>
     </div>
