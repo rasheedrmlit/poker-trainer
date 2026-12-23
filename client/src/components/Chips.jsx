@@ -51,7 +51,7 @@ export default function Chips({ amount, size = 30, piles = 2, limit = 6 }) {
           <div key={pile.value} style={{ marginLeft: i ? -size * 0.06 : 0 }}><Pile {...pile} size={size} /></div>
         ))}
       </div>
-      <span className="rounded-full bg-black/50 font-semibold tabular-nums text-ivory"
+      <span className="rounded-[3px] bg-black/50 font-semibold tabular-nums text-ivory"
         style={{ fontSize: Math.max(10, size * 0.42), lineHeight: 1.5, padding: `0 ${size * 0.24}px` }}>
         {formatChips(amount)}
       </span>

@@ -11,7 +11,7 @@ const TABS = [
   { key: 'stats', label: 'Stats' },
   { key: 'leaks', label: 'Leaks' },
   { key: 'history', label: 'History' },
-  { key: 'achievements', label: 'Awards' },
+  { key: 'achievements', label: 'Milestones' },
   { key: 'settings', label: 'Settings' },
 ];
 
@@ -241,7 +241,7 @@ function AchievementsTab() {
     <div className="space-y-3">
       <div className="text-center mb-4">
         <div className="text-2xl font-black text-gold">{count}</div>
-        <div className="text-xs text-gray-500">of {ACHIEVEMENT_DEFS.length} unlocked</div>
+        <div className="text-xs text-gray-500">of {ACHIEVEMENT_DEFS.length} reached</div>
         {/* Progress bar */}
         <div className="w-full bg-gray-800 rounded-full h-2 mt-2">
           <div className="bg-gold rounded-full h-2 transition-all" style={{ width: `${(count / ACHIEVEMENT_DEFS.length) * 100}%` }} />
@@ -251,14 +251,13 @@ function AchievementsTab() {
       {ACHIEVEMENT_DEFS.map(a => {
         const isUnlocked = !!unlocked[a.id];
         return (
-          <div key={a.id} className={`flex items-center gap-3 p-3 rounded-xl ${isUnlocked ? 'bg-gray-800' : 'bg-gray-800/40 opacity-50'}`}>
-            <div className="text-2xl"><span className={isUnlocked ? '' : 'grayscale'}>{a.icon}</span></div>
+          <div key={a.id} className={`flex items-center gap-3 p-3 rounded-xl ${isUnlocked ? 'bg-gray-800' : 'bg-gray-800/40 opacity-75'}`}>
             <div className="flex-1">
               <div className={`text-sm font-bold ${isUnlocked ? 'text-white' : 'text-gray-500'}`}>{a.name}</div>
               <div className="text-xs text-gray-400">{a.desc}</div>
             </div>
             {isUnlocked && (
-              <div className="text-[10px] text-green-400 font-bold">DONE</div>
+              <div className="text-xs font-medium text-gold">Reached</div>
             )}
           </div>
         );
@@ -314,7 +313,7 @@ function SettingsTab() {
           <input type="range" min="0" max="1" step="0.05" value={sfxVol}
             onChange={e => { const v = parseFloat(e.target.value); setSfxVol(v); setSfxVolume(v); }}
             className="w-full h-2 appearance-none rounded-full bg-gray-700 outline-none"
-            style={{ background: `linear-gradient(90deg, #e2bd6b 0%, #e2bd6b ${sfxVol * 100}%, #374151 ${sfxVol * 100}%, #374151 100%)` }}
+            style={{ background: `linear-gradient(90deg, #c9a75f 0%, #c9a75f ${sfxVol * 100}%, #37332e ${sfxVol * 100}%, #37332e 100%)` }}
           />
         </div>
       )}
@@ -337,7 +336,7 @@ function SettingsTab() {
           <input type="range" min="0" max="1" step="0.05" value={musVol}
             onChange={e => { const v = parseFloat(e.target.value); setMusVol(v); setMusicVolume(v); }}
             className="w-full h-2 appearance-none rounded-full bg-gray-700 outline-none"
-            style={{ background: `linear-gradient(90deg, #e2bd6b 0%, #e2bd6b ${musVol * 100}%, #374151 ${musVol * 100}%, #374151 100%)` }}
+            style={{ background: `linear-gradient(90deg, #c9a75f 0%, #c9a75f ${musVol * 100}%, #37332e ${musVol * 100}%, #37332e 100%)` }}
           />
         </div>
       )}
@@ -396,9 +395,6 @@ function SettingsTab() {
         value={theme === 'dark'}
         onChange={() => { const t = toggleTheme(); setThemeState(t); }}
       />
-      <p className="px-1 text-xs text-gray-500">
-        Player emblems from <a href="https://game-icons.net" target="_blank" rel="noopener" className="underline">game-icons.net</a> by Lorc, Delapouite and contributors, CC BY 3.0.
-      </p>
     </div>
   );
 }

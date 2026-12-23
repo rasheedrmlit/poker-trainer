@@ -13,7 +13,7 @@ export default function PreflopBadge({ cards, effectiveBB = 100, compact = false
     : getPreflopStrength(cards[0], cards[1]);
   if (!data) return null;
 
-  const { key, winEquity, tierLabel, tierColor, description, deepBonus } = data;
+  const { key, winEquity, tierLabel, description, deepBonus } = data;
 
   // Compact: over the empty board, details opening down. Otherwise: on the open
   // felt between the board and the hero, details opening up.
@@ -26,26 +26,24 @@ export default function PreflopBadge({ cards, effectiveBB = 100, compact = false
   return (
     <div style={posStyle} className="animate-fade-in" onClick={() => setExpanded(!expanded)}>
       <div
-        className="flex items-center gap-1 rounded-full cursor-pointer select-none shadow-lg"
+        className="flex items-center gap-1.5 rounded cursor-pointer select-none shadow-lg"
         style={{
-          backgroundColor: 'rgba(10,12,18,0.82)',
-          border: '1px solid rgba(226,189,107,0.35)',
+          backgroundColor: 'rgba(16,14,12,0.82)',
+          border: '1px solid rgba(201,167,95,0.35)',
           padding: compact ? '2px 8px' : '4px 12px',
         }}
       >
-        <div className="rounded-full shrink-0" style={{ width: compact ? 8 : 10, height: compact ? 8 : 10, backgroundColor: tierColor }} />
-
-        <span style={{ color: tierColor, fontSize: compact ? 10 : 13, fontWeight: 900 }}>
+        <span style={{ color: '#f3ecdc', fontSize: compact ? 10 : 13, fontWeight: 600 }}>
           {winEquity.toFixed(1)}%
         </span>
 
         {!compact && (
           <>
-            <span style={{ color: 'rgba(255,255,255,0.8)', fontSize: 11, fontWeight: 700 }}>{key}</span>
-            <span style={{ backgroundColor: tierColor + '25', color: tierColor, fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 9999 }}>
+            <span style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: 500 }}>{key}</span>
+            <span style={{ color: '#d9c08a', fontSize: 12, fontWeight: 500 }}>
               {tierLabel}
             </span>
-            {isDeep && <span style={{ color: '#f87171', fontSize: 9, fontWeight: 700 }}>DEEP</span>}
+            {isDeep && <span style={{ color: '#d9c08a', fontSize: 11, fontWeight: 700 }}>Deep</span>}
             <Icon name="chevron" size={13} className={`text-gray-400 transition-transform ${expanded ? '-rotate-90' : ''}`} />
           </>
         )}
@@ -57,13 +55,13 @@ export default function PreflopBadge({ cards, effectiveBB = 100, compact = false
           style={{
             margin: '6px 0',
             width: 'max-content',
-            borderRadius: 12,
+            borderRadius: 5,
             padding: '10px 14px',
             fontSize: 12,
             lineHeight: 1.5,
             maxWidth: compact ? 220 : 300,
-            backgroundColor: 'rgba(14,17,25,0.97)',
-            border: '1px solid rgba(226,189,107,0.35)',
+            backgroundColor: 'rgba(24,21,18,0.97)',
+            border: '1px solid rgba(201,167,95,0.35)',
             boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
           }}
         >
@@ -71,7 +69,7 @@ export default function PreflopBadge({ cards, effectiveBB = 100, compact = false
           <p style={{ color: '#e5e7eb', fontSize: 11 }}>{description}</p>
           <p style={{ color: '#9ca3af', fontSize: 10, marginTop: 4 }}>
             Wins ~<strong style={{ color: '#fff' }}>{winEquity.toFixed(1)}%</strong> heads-up all-in.
-            {winEquity >= 70 && ' Monster hand!'}
+            {winEquity >= 70 && ' A premium hand.'}
             {winEquity >= 60 && winEquity < 70 && ' Strong favorite.'}
             {winEquity >= 50 && winEquity < 60 && ' Slight edge — play matters.'}
             {winEquity < 50 && ' Underdog — be selective.'}

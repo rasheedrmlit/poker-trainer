@@ -2,20 +2,20 @@
 const STORAGE_KEY = 'poker_achievements';
 
 export const ACHIEVEMENT_DEFS = [
-  { id: 'first_hand', name: 'First Hand', desc: 'Play your first hand', icon: '🃏' },
-  { id: 'first_win', name: 'Winner', desc: 'Win your first pot', icon: '🏆' },
-  { id: 'ten_hands', name: 'Warming Up', desc: 'Play 10 hands', icon: '🔥' },
-  { id: 'fifty_hands', name: 'Grinder', desc: 'Play 50 hands', icon: '⚡' },
-  { id: 'hundred_hands', name: 'Centurion', desc: 'Play 100 hands', icon: '💯' },
-  { id: 'streak_3', name: 'Hot Streak', desc: 'Win 3 hands in a row', icon: '🔥' },
-  { id: 'streak_5', name: 'On Fire', desc: 'Win 5 hands in a row', icon: '🌟' },
-  { id: 'big_pot', name: 'Big Score', desc: 'Win a pot worth 50+ BB', icon: '💰' },
-  { id: 'huge_pot', name: 'Jackpot', desc: 'Win a pot worth 200+ BB', icon: '💎' },
-  { id: 'bluff_win', name: 'Stone Cold Bluff', desc: 'Win a hand with a fold (uncontested)', icon: '🎭' },
-  { id: 'comeback', name: 'Comeback Kid', desc: 'Win back to starting stack after being down 50%+', icon: '🦅' },
-  { id: 'grade_a', name: 'Perfect Play', desc: 'Get an A+ grade on a hand', icon: '⭐' },
-  { id: 'double_up', name: 'Double Up', desc: 'Double your starting stack', icon: '📈' },
-  { id: 'all_in_win', name: 'All-In Hero', desc: 'Win an all-in showdown', icon: '🦸' },
+  { id: 'first_hand', name: 'First Hand', desc: 'Play your first hand' },
+  { id: 'first_win', name: 'Winner', desc: 'Win your first pot' },
+  { id: 'ten_hands', name: 'Warming Up', desc: 'Play 10 hands' },
+  { id: 'fifty_hands', name: 'Grinder', desc: 'Play 50 hands' },
+  { id: 'hundred_hands', name: 'Centurion', desc: 'Play 100 hands' },
+  { id: 'streak_3', name: 'Hot Streak', desc: 'Win 3 hands in a row' },
+  { id: 'streak_5', name: 'On Fire', desc: 'Win 5 hands in a row' },
+  { id: 'big_pot', name: 'Big Score', desc: 'Win a pot worth 50+ BB' },
+  { id: 'huge_pot', name: 'Jackpot', desc: 'Win a pot worth 200+ BB' },
+  { id: 'bluff_win', name: 'Stone Cold Bluff', desc: 'Win a hand with a fold (uncontested)' },
+  { id: 'comeback', name: 'Comeback Kid', desc: 'Win back to starting stack after being down 50%+' },
+  { id: 'grade_a', name: 'Perfect Play', desc: 'Get an A+ grade on a hand' },
+  { id: 'double_up', name: 'Double Up', desc: 'Double your starting stack' },
+  { id: 'all_in_win', name: 'All-In Hero', desc: 'Win an all-in showdown' },
 ];
 
 export function getAchievements() {

@@ -1,9 +1,9 @@
 """Renders the game's artwork with Blender (Cycles).
 
-    python art/render.py <work dir> table|chips|buttons|medallions|floor|hero [names...] [--draft]
+    python art/render.py <work dir> table|chips|buttons|floor|hero [names...] [--draft]
 
 Needs Python 3.11 with `bpy==4.5.*` and `pillow`. <work dir>/tmp must hold
-bodoni.ttf, barlow.ttf and one SVG per medallion; see art/README.md. Raw renders
+bodoni.ttf and barlow.ttf; see art/README.md. Raw renders
 land in <work dir>/raw, and art/finish.py turns them into client/src/assets/art.
 """
 import json
@@ -458,65 +458,6 @@ def buttons():
         render(f'button-{name}')
 
 
-# ------------------------------------------------------------------ medallions
-
-ENAMEL = {
-    'gto_bot': '#1f63c4', 'aggro_pro': '#c02a1c', 'nit_reg': '#4c6a5a', 'loose_rec': '#c77a12',
-    'elite_hybrid': '#5a34b0', 'maniac': '#d4490f', 'rock': '#5b6472', 'trappy': '#0c8a5f',
-    'calling_station': '#c02673', 'lag_shark': '#0f86a3', 'hero': '#151515', 'guest': '#14808c'
-}
-
-
-def medallions():
-    for name in NAMES or ENAMEL:
-        reset(224, 224, 220)
-        gold, tree, bsdf = material('gold', (0.95, 0.68, 0.28, 1), rough=0.24, metal=1)
-        lathe('rim', [(1.0, 0), (1.0, 0.13), (0.985, 0.155), (0.95, 0.165), (0.90, 0.155), (0.875, 0.12), (0.87, 0.05)], gold)
-        enamel, tree, bsdf = material('enamel', srgb(ENAMEL[name]), rough=0.3, coat=1)
-        rays = tree.nodes.new('ShaderNodeTexGradient')  # engine-turned sunburst under the enamel
-        rays.gradient_type = 'RADIAL'
-        tree.links.new(coords(tree), rays.inputs['Vector'])
-        wave = tree.nodes.new('ShaderNodeMath')
-        wave.operation = 'PINGPONG'
-        wave.inputs[1].default_value = 1 / 96
-        tree.links.new(rays.outputs['Fac'], wave.inputs[0])
-        bump(tree, bsdf, wave.outputs[0], 0.5, 1.2)
-        bsdf.inputs['Metallic'].default_value = 0.35
-        disc('field', 0.88, 0.06, enamel)
-
-        before = set(bpy.data.objects)
-        bpy.ops.import_curve.svg(filepath=f'{TMP}/{name}.svg')
-        parts = [o for o in bpy.data.objects if o not in before]
-        size = 512 / 90 * 0.0254  # the importer reads px as 1/90 inch
-        for o in parts:
-            o.data.dimensions, o.data.fill_mode = '2D', 'BOTH'
-            o.data.extrude = size * 0.022
-            o.data.bevel_depth = size * 0.0075
-            o.data.bevel_resolution = 3
-            o.data.offset = -size * 0.004
-            o.data.materials.clear()
-            o.data.materials.append(gold)
-        bpy.context.view_layer.update()
-        corners = [o.matrix_world @ Vector(c) for o in parts for c in o.bound_box]
-        lo = Vector([min(c[i] for c in corners) for i in range(3)])
-        hi = Vector([max(c[i] for c in corners) for i in range(3)])
-        k = 1.16 / max((hi - lo).x, (hi - lo).y, 0.72 * math.hypot((hi - lo).x, (hi - lo).y))
-        root = bpy.data.objects.new('emblem', None)
-        bpy.context.collection.objects.link(root)
-        for o in parts:
-            o.parent = root
-        root.scale = (k, k, k)
-        c = (lo + hi) / 2 * k
-        root.location = (-c.x, -c.y, 0.10)
-        area((-2.2, 2.8, 4), (0, 0, 0), 2.2, 105, (1, 0.96, 0.9))
-        area((3, -2.5, 3), (0, 0, 0), 1.6, 45, (1, 0.85, 0.7))
-        area((0, 0, 7), (0, 0, 0), 5, 24)
-        camera((0, -0.6, 10), (0, 0, 0.08), ortho=2.04)
-        render(f'medal-{name}')
-
-
-# ----------------------------------------------------------------------- floor
-
 def floor():
     """Dark carpet under the table, lit from the table lamp."""
     n, cell = 2048, 256
@@ -601,7 +542,7 @@ def hero():
 
     lean = math.radians(64)
     playing_card('As', (3.1, 0.75, 2.24), (lean, math.radians(-9), math.radians(4)))
-    playing_card('Ks', (4.85, 0.3, 2.24), (lean, math.radians(8), math.radians(-5)))
+    playing_card('Kh', (4.85, 0.3, 2.24), (lean, math.radians(8), math.radians(-5)))
 
     area((1, 5, 11), (4, 1, 0), 3, 2300, (1, 0.88, 0.7))
     area((-1, -9, 9), (4, 0, 1.5), 3, 1150, (1, 0.93, 0.85))
@@ -632,8 +573,6 @@ elif WHAT == 'chips':
     chips()
 elif WHAT == 'buttons':
     buttons()
-elif WHAT == 'medallions':
-    medallions()
 elif WHAT == 'hero':
     hero()
 elif WHAT == 'floor':

@@ -7,13 +7,13 @@ export default {
         felt: 'var(--felt, #1a5c2e)',
         'felt-dark': 'var(--felt-dark, #0f3d1e)',
         'felt-light': 'var(--felt-light, #2a7a42)',
-        gold: '#e2bd6b',
+        gold: '#c9a75f',
         'gold-dark': '#a97d33',
         ivory: '#f3ecdc',
-        ink: '#0c0e14',
+        ink: '#100f0e',
         gray: {
-          300: '#cbcfd9', 400: '#a0a7b6', 500: '#7e8595', 600: '#474e60',
-          700: '#2b3142', 800: '#1b1f2b', 900: '#12151d', 950: '#0b0d13'
+          300: '#d3cec5', 400: '#aaa49a', 500: '#888277', 600: '#544f48',
+          700: '#37332e', 800: '#24211e', 900: '#181614', 950: '#100f0e'
         },
         chip: {
           red: '#dc2626',
@@ -23,10 +23,11 @@ export default {
           white: '#f9fafb'
         }
       },
+      // Square-cut, like brass plates rather than app buttons
+      borderRadius: { DEFAULT: '4px', md: '4px', lg: '4px', xl: '6px', '2xl': '6px' },
       fontFamily: {
         poker: ['"Inter Variable"', 'system-ui', 'sans-serif'],
-        display: ['"Bodoni Moda Variable"', 'Georgia', 'serif'],
-        card: ['"Barlow Condensed"', '"Arial Narrow"', 'sans-serif']
+        display: ['"Bodoni Moda Variable"', 'Georgia', 'serif']
       },
       animation: {
         'slide-up': 'slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
@@ -34,7 +35,6 @@ export default {
         'pulse-soft': 'pulseSoft 2s ease-in-out infinite',
         'deal': 'dealCard 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards',
         'chip-toss': 'chipToss 0.4s cubic-bezier(0.16, 1, 0.3, 1)',
-        'glow': 'glowPulse 2s ease-in-out infinite',
       },
       keyframes: {
         slideUp: {
@@ -57,10 +57,6 @@ export default {
         chipToss: {
           '0%': { transform: 'scale(0.6) translateY(-12px)', opacity: '0' },
           '100%': { transform: 'scale(1) translateY(0)', opacity: '1' }
-        },
-        glowPulse: {
-          '0%, 100%': { boxShadow: '0 0 0 2px #e2bd6b, 0 0 12px rgba(226,189,107,0.35)' },
-          '50%': { boxShadow: '0 0 0 2px #ffe3a1, 0 0 26px 3px rgba(226,189,107,0.8)' }
         }
       }
     }

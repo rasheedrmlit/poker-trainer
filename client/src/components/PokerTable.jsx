@@ -3,14 +3,13 @@ import Card from './Card';
 import Chips from './Chips';
 import PlayerSeat from './PlayerSeat';
 import PreflopBadge from './PreflopBadge';
-import Suit from './Suit';
 import { art, tableArt } from '../utils/art';
 import { useFelt } from '../utils/feltThemes';
 
 // Room kept clear around the rail so seats never leave the screen.
 const INSET = {
-  desktop: { top: 78, side: 96, bottom: 56 },
-  compact: { top: 42, side: 58, bottom: 34 }
+  desktop: { top: 78, side: 84, bottom: 50 },
+  compact: { top: 50, side: 58, bottom: 32 }
 };
 const LONGEST = 2.7; // past this shape the table is centred instead of stretched
 
@@ -61,8 +60,8 @@ export default function PokerTable(props) {
   const root = useRef(null);
   const layout = useLayout(root);
   return (
-    <div ref={root} className="relative h-full w-full overflow-hidden bg-[#0a0c13]" style={{
-      backgroundImage: `radial-gradient(ellipse 75% 75% at 50% 45%, transparent 30%, rgba(5,6,10,0.85) 100%), url(${art('floor')})`,
+    <div ref={root} className="relative h-full w-full overflow-hidden bg-[#0d0c0b]" style={{
+      backgroundImage: `radial-gradient(ellipse 75% 75% at 50% 45%, transparent 30%, rgba(6,5,4,0.85) 100%), url(${art('floor')})`,
       backgroundSize: 'cover', backgroundPosition: 'center'
     }}>
       {layout && <TableTop {...props} layout={layout} />}
@@ -92,7 +91,7 @@ function TableTop({ gameState, playerId, lastAction, handComplete, isTraining = 
   const topSeatBet = !complete && seats.some((p, i) => p.bet > 0 && isTopSeat(seatPosition(i, seats.length)));
   const pot = result ? result.pot : gameState.pot;
   const bb = gameState.config?.bigBlind || 2;
-  const slot = compact ? 50 : 66;
+  const slot = compact ? 50 : 72;
 
   return (
     <div className="absolute" style={{ left, top, width, height }}>
@@ -102,12 +101,9 @@ function TableTop({ gameState, playerId, lastAction, handComplete, isTraining = 
         <div aria-hidden="true" className="absolute left-1/2 whitespace-nowrap text-center font-display font-semibold text-white mix-blend-overlay transition-opacity duration-300"
           style={{
             top: '59%', fontSize: Math.min(width * 0.042, 40), letterSpacing: '0.16em', lineHeight: 1.1,
-            opacity: topHand ? 0 : 0.42, transform: 'translateX(-50%) perspective(900px) rotateX(24deg)'
+            opacity: topHand ? 0 : 0.3, transform: 'translateX(-50%) perspective(900px) rotateX(24deg)'
           }}>
           POKER TRAINER
-          <div className="mt-1 flex justify-center gap-[0.8em]" style={{ fontSize: '0.4em' }}>
-            {['s', 'h', 'c', 'd'].map(s => <Suit key={s} suit={s} />)}
-          </div>
         </div>
       )}
 
@@ -133,15 +129,15 @@ function TableTop({ gameState, playerId, lastAction, handComplete, isTraining = 
           />
         ) : (
           <div key={i} style={{
-            width: slot, height: slot * 1.4, borderRadius: slot * 0.09,
+            width: slot, height: slot * 1.4, borderRadius: slot * 0.06,
             border: '1.5px solid rgba(255,255,255,0.13)', background: 'rgba(0,0,0,0.07)'
           }} />
         )))}
       </div>
 
       {topHand?.handName && (
-        <div className="absolute left-1/2 z-20 -translate-x-1/2 animate-fade-in whitespace-nowrap rounded-full btn-gold px-4 py-0.5 text-xs font-bold lg:text-sm"
-          style={{ top: short ? '60%' : compact ? '62%' : '60%' }}>
+        <div className="absolute left-1/2 z-20 -translate-x-1/2 animate-fade-in whitespace-nowrap rounded-[3px] bg-ivory px-4 py-0.5 text-xs font-semibold text-ink shadow-lg lg:text-sm"
+          style={{ top: short ? '59%' : compact ? '62%' : '60%' }}>
           {result.winners.length > 1 && result.winners.every(w => w.handName === topHand.handName) ? 'Split pot' : topHand.name}: {topHand.handName}
         </div>
       )}
