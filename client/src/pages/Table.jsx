@@ -9,7 +9,6 @@ import Sidebar from '../components/Sidebar';
 import TopBar from '../components/TopBar';
 import TableChat from '../components/TableChat';
 import AchievementToast from '../components/AchievementToast';
-import StreakBadge from '../components/StreakBadge';
 import { playDeal, playWin, playLose, playTurn, playSoundForAction } from '../utils/sounds';
 import { getCoachSide, setCoachSide } from '../utils/coachSide';
 import { checkAchievements } from '../utils/achievements';
@@ -24,7 +23,6 @@ export default function Table({ socket, playerName }) {
   const [coachSide, setSide] = useState(getCoachSide);
   const [showSidebar, setShowSidebar] = useState(false);
   const [sidebarTab, setSidebarTab] = useState('stats');
-  const [showTopBar, setShowTopBar] = useState(false);
 
   // Streaks
   const [winStreak, setWinStreak] = useState(0);
@@ -192,46 +190,18 @@ export default function Table({ socket, playerName }) {
 
   return (
     <div className="w-full h-full flex flex-col bg-gray-950 relative overflow-hidden">
-      {/* Collapsed top bar */}
-      {!showTopBar && (
-        <div
-          className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#0c0e14] px-2"
-        >
-          <button aria-label="Leave table" onClick={() => navigate('/')} className="text-gray-400 active:text-white p-1">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-
-          <div className="flex items-center gap-2 mr-auto ml-1">
-            <span className="text-gray-400 text-xs font-medium tabular-nums">Hand #{gameState?.handNumber || 0}</span>
-            <StreakBadge winStreak={winStreak} loseStreak={loseStreak} />
-          </div>
-
-          <button aria-label="Open menu" onClick={() => setShowTopBar(true)} className="text-gray-400 active:text-white p-1">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
-        </div>
-      )}
-
-      {/* Full top bar (expandable) */}
-      {showTopBar && (
-        <>
-          <div className="fixed inset-0 z-30" onClick={() => setShowTopBar(false)} />
-          <div className="relative z-40">
-            <TopBar
-              gameState={gameState}
-              tableId={tableId}
-              isTraining={isTraining}
-              onOpenSidebar={(tab) => { openSidebar(tab); setShowTopBar(false); }}
-              onAddAI={(type) => { addAI(type); setShowTopBar(false); }}
-              bankrollHistory={bankrollHistory}
-            />
-          </div>
-        </>
-      )}
+      <div className="room">
+        <TopBar
+          gameState={gameState}
+          tableId={tableId}
+          isTraining={isTraining}
+          onOpenSidebar={openSidebar}
+          onAddAI={addAI}
+          bankrollHistory={bankrollHistory}
+          winStreak={winStreak}
+          loseStreak={loseStreak}
+        />
+      </div>
 
       {/* Achievement Toast */}
       <AchievementToast
@@ -247,7 +217,7 @@ export default function Table({ socket, playerName }) {
       )}
 
       {/* Table, with the coach in its own column beside it */}
-      <div className="flex min-h-0 flex-1">
+      <div className="room flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1" style={{ order: 1 }}>
           <PokerTable
             gameState={gameState}
@@ -283,7 +253,7 @@ export default function Table({ socket, playerName }) {
       </div>
 
       {/* Action Bar */}
-      <ActionBar
+      <div className="room"><ActionBar
         gameState={gameState}
         isMyTurn={isMyTurn}
         myPlayer={myPlayer}
@@ -291,7 +261,7 @@ export default function Table({ socket, playerName }) {
         onGetSuggestion={() => { setShowCoaching(true); getSuggestion(); }}
         showCoaching={showCoaching}
         onToggleCoaching={() => setShowCoaching(!showCoaching)}
-      />
+      /></div>
 
       {/* Sidebar */}
       {showSidebar && (

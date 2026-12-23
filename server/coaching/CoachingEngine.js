@@ -189,7 +189,10 @@ class CoachingEngine {
 
     let takeaway;
     if (analysis.actions.length === 0) takeaway = 'You had no decisions to make.';
-    else if (analysis.keyMistakes.length > 0) takeaway = 'One decision stands out as a mistake; see below.';
+    else if (analysis.keyMistakes.length > 0) {
+      const count = analysis.keyMistakes.length;
+      takeaway = count === 1 ? 'One decision stands out as a mistake; see below.' : `${count} decisions stand out as mistakes; see below.`;
+    }
     else if (analysis.overallGrade.startsWith('A')) {
       takeaway = analysis.net < 0 ? 'You played it well. Good decisions still lose some hands.' : 'You played it well.';
     } else takeaway = 'Mostly reasonable, with some room to improve.';

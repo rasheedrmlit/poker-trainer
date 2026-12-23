@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 export const FELT_THEMES = [
   {
     id: 'classic-green',
@@ -81,6 +83,16 @@ export const FELT_THEMES = [
   },
 ];
 
+const listeners = new Set();
+
+/** The chosen felt's id, re-rendering when it changes. */
+export function useFelt() {
+  return useSyncExternalStore(
+    notify => { listeners.add(notify); return () => listeners.delete(notify); },
+    getStoredFelt
+  );
+}
+
 export function applyFeltTheme(themeId) {
   const theme = FELT_THEMES.find(t => t.id === themeId) || FELT_THEMES[0];
   const root = document.documentElement;
@@ -90,10 +102,12 @@ export function applyFeltTheme(themeId) {
   root.style.setProperty('--rail', theme.rail);
   root.style.setProperty('--rail-light', theme.railLight);
   root.style.setProperty('--felt-accent', theme.accent);
-  localStorage.setItem('poker_felt', themeId);
+  localStorage.setItem('poker_felt', theme.id);
+  listeners.forEach(notify => notify());
   return theme;
 }
 
 export function getStoredFelt() {
-  return localStorage.getItem('poker_felt') || 'classic-green';
+  const id = localStorage.getItem('poker_felt');
+  return FELT_THEMES.some(t => t.id === id) ? id : FELT_THEMES[0].id;
 }

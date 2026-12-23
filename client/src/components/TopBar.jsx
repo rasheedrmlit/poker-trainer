@@ -1,134 +1,93 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { FELT_THEMES, applyFeltTheme, useFelt } from '../utils/feltThemes';
+import { art } from '../utils/art';
 import { formatChips } from '../utils/cards';
-import { FELT_THEMES, applyFeltTheme, getStoredFelt } from '../utils/feltThemes';
 import BankrollGraph from './BankrollGraph';
+import Icon from './Icon';
+import StreakBadge from './StreakBadge';
 
-export default function TopBar({ gameState, tableId, isTraining, onOpenSidebar, onAddAI, bankrollHistory }) {
+const SECTIONS = [
+  ['stats', 'Session stats'], ['leaks', 'Leak report'], ['history', 'Hand history'],
+  ['achievements', 'Achievements'], ['settings', 'Settings']
+];
+const OPPONENTS = {
+  gto_bot: 'GTO Bot', aggro_pro: 'Aggro Pro', nit_reg: 'Nit Reg', loose_rec: 'Loose Rec', elite_hybrid: 'Elite Hybrid',
+  maniac: 'The Maniac', rock: 'The Rock', trappy: 'Trappy Mike', calling_station: 'Calling Carl', lag_shark: 'LAG Shark'
+};
+
+export default function TopBar({ gameState, tableId, isTraining, onOpenSidebar, onAddAI, bankrollHistory, winStreak, loseStreak }) {
   const navigate = useNavigate();
-  const [showMenu, setShowMenu] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
-  const [currentFelt, setCurrentFelt] = useState(getStoredFelt());
-  const [showFelts, setShowFelts] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const felt = useFelt();
+  const { smallBlind, bigBlind, maxPlayers = 10 } = gameState.config || {};
+  const full = gameState.players.length >= maxPlayers;
 
-  const changeFelt = (themeId) => {
-    applyFeltTheme(themeId);
-    setCurrentFelt(themeId);
+  const copyLink = () => {
+    navigator.clipboard?.writeText(`${window.location.origin}/table/${tableId}`);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
-
-  const copyTableLink = () => {
-    const link = `${window.location.origin}/table/${tableId}`;
-    navigator.clipboard?.writeText(link);
-    setLinkCopied(true);
-    setTimeout(() => setLinkCopied(false), 2000);
-  };
+  const iconButton = 'flex items-center gap-1.5 rounded-lg p-1.5 text-gray-300 hover:bg-white/10 hover:text-ivory';
 
   return (
-    <div className="flex items-center justify-between px-4 py-2 bg-gray-900/80 border-b border-gray-800 z-40 relative">
-      <button onClick={() => navigate('/')} className="text-gray-400 active:text-white transition-colors p-1">
-        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-        </svg>
+    <header className="relative z-40 flex h-8 shrink-0 items-center gap-2 px-1.5 lg:h-12 lg:gap-3 lg:px-3" style={{
+      background: 'linear-gradient(180deg, #191d28 0%, #0f121a 100%)', boxShadow: '0 1px 0 rgba(226,189,107,0.28)'
+    }}>
+      <button aria-label="Leave table" onClick={() => navigate('/')} className={iconButton}><Icon name="back" /></button>
+      <span className="hidden font-display text-lg font-semibold text-ivory lg:inline">{isTraining ? 'Training table' : 'Poker Trainer'}</span>
+      <span className="mr-auto flex items-center gap-2 text-xs tabular-nums text-gray-400 lg:gap-3 lg:text-sm">
+        <span>Hand {gameState.handNumber || 0}</span>
+        {bigBlind && <span>Blinds {formatChips(smallBlind)}/{formatChips(bigBlind)}</span>}
+        <StreakBadge winStreak={winStreak} loseStreak={loseStreak} />
+      </span>
+      <button onClick={copyLink} className={iconButton}>
+        <Icon name="share" size={17} /><span className="text-xs font-medium lg:text-sm">{copied ? 'Link copied' : 'Invite'}</span>
       </button>
+      <button aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(!open)} className={iconButton}><Icon name="menu" /></button>
 
-      <div className="text-center flex-1">
-        <div className="text-xs text-gray-500">
-          {isTraining ? 'TRAINING' : 'TABLE'} {tableId?.slice(0, 6)}
-          <button onClick={copyTableLink} className="ml-2 text-gold/70 active:text-gold inline-flex items-center gap-0.5">
-            {linkCopied ? 'Copied!' : 'Share'}
-            <svg className="w-3 h-3 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
-            </svg>
-          </button>
-        </div>
-        <div className="text-sm font-semibold text-gray-300">
-          Hand #{gameState?.handNumber || 0} &bull; Pot: {formatChips(gameState?.pot || 0)}
-        </div>
-      </div>
-
-      <button onClick={() => setShowMenu(!showMenu)} className="text-gray-400 active:text-white transition-colors p-1">
-        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-        </svg>
-      </button>
-
-      {showMenu && (
+      {open && (
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setShowMenu(false)} />
-          <div className="absolute right-2 top-full mt-1 bg-gray-800 border border-gray-700 rounded-xl shadow-2xl z-50 w-64 animate-fade-in overflow-y-auto" style={{ maxHeight: 'calc(100vh - 60px)' }}>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute right-2 top-full z-50 mt-1 w-72 animate-fade-in overflow-y-auto rounded-2xl border border-gold/25 bg-[#161a24] p-2 shadow-2xl"
+            style={{ maxHeight: 'calc(100vh - 60px)' }}>
+            {bankrollHistory?.length >= 2 && <div className="mb-1"><BankrollGraph history={bankrollHistory} /></div>}
+            {SECTIONS.map(([key, label]) => (
+              <button key={key} onClick={() => { onOpenSidebar(key); setOpen(false); }}
+                className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm text-ivory hover:bg-white/10">
+                {label}<Icon name="chevron" size={15} className="text-gray-500" />
+              </button>
+            ))}
 
-            {/* Bankroll mini-graph */}
-            {bankrollHistory && bankrollHistory.length >= 2 && (
-              <div className="px-3 pt-3 pb-1">
-                <BankrollGraph history={bankrollHistory} />
-              </div>
-            )}
-
-            <button onClick={() => { onOpenSidebar('stats'); setShowMenu(false); }}
-              className="w-full text-left px-4 py-3 text-sm text-gray-200 hover:bg-gray-700 active:bg-gray-600 transition-colors border-b border-gray-700">
-              Session Stats
-            </button>
-            <button onClick={() => { onOpenSidebar('leaks'); setShowMenu(false); }}
-              className="w-full text-left px-4 py-3 text-sm text-gray-200 hover:bg-gray-700 active:bg-gray-600 transition-colors border-b border-gray-700">
-              Leak Report
-            </button>
-            <button onClick={() => { onOpenSidebar('history'); setShowMenu(false); }}
-              className="w-full text-left px-4 py-3 text-sm text-gray-200 hover:bg-gray-700 active:bg-gray-600 transition-colors border-b border-gray-700">
-              Hand History
-            </button>
-            <button onClick={() => { onOpenSidebar('achievements'); setShowMenu(false); }}
-              className="w-full text-left px-4 py-3 text-sm text-gray-200 hover:bg-gray-700 active:bg-gray-600 transition-colors border-b border-gray-700 flex items-center gap-2">
-              <span>🏆</span> Achievements
-            </button>
-            <button onClick={() => { onOpenSidebar('settings'); setShowMenu(false); }}
-              className="w-full text-left px-4 py-3 text-sm text-gray-200 hover:bg-gray-700 active:bg-gray-600 transition-colors border-b border-gray-700 flex items-center gap-2">
-              <span>⚙️</span> Settings
-            </button>
-
-            {/* Add AI */}
-            <div className="border-t border-gray-700">
-              <div className="px-4 py-2 text-xs text-gray-500 uppercase">Add AI Opponent</div>
-              {['gto_bot', 'aggro_pro', 'nit_reg', 'loose_rec', 'elite_hybrid'].map(type => (
-                <button key={type} onClick={() => { onAddAI(type); setShowMenu(false); }}
-                  className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-gray-700 active:bg-gray-600 transition-colors">
-                  + {type.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
-                </button>
+            <div className="mt-2 border-t border-white/10 px-3 pb-1 pt-3 text-sm font-semibold text-gray-300">Table felt</div>
+            <div className="grid grid-cols-8 gap-1.5 px-3 py-1.5">
+              {FELT_THEMES.map(theme => (
+                <button key={theme.id} onClick={() => applyFeltTheme(theme.id)} title={theme.name} aria-label={theme.name} aria-pressed={felt === theme.id}
+                  className="aspect-square rounded-full"
+                  style={{
+                    background: `radial-gradient(circle at 40% 30%, ${theme.feltLight}, ${theme.felt} 70%)`,
+                    boxShadow: felt === theme.id ? '0 0 0 2px #161a24, 0 0 0 4px #e2bd6b' : 'inset 0 0 0 1px rgba(255,255,255,0.25)'
+                  }} />
               ))}
             </div>
 
-            {/* Felt selector */}
-            <div className="border-t border-gray-700">
-              <button onClick={() => setShowFelts(!showFelts)}
-                className="w-full text-left px-4 py-3 text-sm text-gray-200 hover:bg-gray-700 active:bg-gray-600 transition-colors flex items-center justify-between">
-                <span>Table Felt</span>
-                <span className="text-xs text-gray-500">{showFelts ? '▼' : '▶'}</span>
-              </button>
-              {showFelts && (
-                <div className="px-3 pb-3 grid grid-cols-4 gap-1.5">
-                  {FELT_THEMES.map(theme => (
-                    <button key={theme.id} onClick={() => changeFelt(theme.id)}
-                      className={`flex flex-col items-center gap-1 p-1.5 rounded-lg transition-all ${
-                        currentFelt === theme.id ? 'ring-2 ring-white bg-gray-700' : 'active:bg-gray-700'
-                      }`}>
-                      <div className="w-8 h-8 rounded-full border-2"
-                        style={{ background: `radial-gradient(circle, ${theme.feltLight}, ${theme.felt})`, borderColor: theme.rail }} />
-                      <span className="text-[8px] text-gray-400 leading-tight text-center">{theme.name}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+            <div className="mt-2 border-t border-white/10 px-3 pb-1 pt-3 text-sm font-semibold text-gray-300">
+              {full ? 'The table is full' : 'Add an opponent'}
             </div>
-
-            <button onClick={() => {
-              const link = `${window.location.origin}/table/${tableId}`;
-              navigator.clipboard?.writeText(link);
-              setShowMenu(false);
-            }} className="w-full text-left px-4 py-3 text-sm text-gold hover:bg-gray-700 active:bg-gray-600 transition-colors border-t border-gray-700">
-              Copy Table Link
-            </button>
+            {!full && (
+              <div className="grid grid-cols-2 gap-0.5">
+                {Object.entries(OPPONENTS).map(([type, name]) => (
+                  <button key={type} onClick={() => { onAddAI(type); setOpen(false); }}
+                    className="flex items-center gap-2 rounded-lg p-1.5 text-left text-xs text-ivory hover:bg-white/10">
+                    <img src={art(`medal-${type}`)} alt="" width="28" height="28" />{name}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </>
       )}
-    </div>
+    </header>
   );
 }

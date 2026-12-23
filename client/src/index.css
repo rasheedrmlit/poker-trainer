@@ -20,72 +20,29 @@
 }
 
 @layer components {
-  .card-front {
-    @apply bg-white rounded-lg shadow-lg border border-gray-200 flex flex-col items-center justify-center font-bold;
+  /* Raised buttons share one shape; only the material changes. */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl font-semibold;
+    transition: filter 0.15s, transform 0.1s;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -2px 0 rgba(0, 0, 0, 0.22), 0 4px 12px rgba(0, 0, 0, 0.35);
   }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: translateY(1px) scale(0.99); }
+  .btn:disabled { opacity: 0.5; }
+  .btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
-  .card-back {
-    @apply rounded-lg shadow-lg border border-gray-600;
-    background: linear-gradient(135deg, #1e3a5f 25%, #2a4a6f 25%, #2a4a6f 50%, #1e3a5f 50%, #1e3a5f 75%, #2a4a6f 75%);
-    background-size: 8px 8px;
+  .btn-gold { background: linear-gradient(180deg, #f5dc9c 0%, #e2bd6b 45%, #c4923f 100%); color: #1f1606; }
+  .btn-green { background: linear-gradient(180deg, #2b9a62 0%, #1c7a4a 50%, #125c36 100%); color: #fff; }
+  .btn-slate { background: linear-gradient(180deg, #3b4254 0%, #2a3040 50%, #1f2431 100%); color: #f3ecdc; }
+
+  .field {
+    @apply rounded-xl border border-white/15 bg-black/35 text-ivory placeholder-gray-500 outline-none transition-colors;
   }
-
-  .btn-primary {
-    @apply bg-gold text-black font-bold py-3 px-6 rounded-xl active:scale-95 transition-transform;
-  }
-
-  .btn-action {
-    @apply font-bold py-4 px-6 rounded-xl active:scale-95 transition-all text-lg;
-  }
-
-  .btn-fold { @apply btn-action bg-red-600 text-white; }
-  .btn-call { @apply btn-action bg-green-600 text-white; }
-  .btn-raise { @apply btn-action bg-yellow-500 text-black; }
-  .btn-check { @apply btn-action bg-blue-600 text-white; }
+  .field:focus { border-color: #e2bd6b; }
 
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom, 8px);
   }
-}
-
-/* ===== ANIMATIONS ===== */
-
-/* Card deal — swoops in from dealer position */
-@keyframes dealFromDealer {
-  0% {
-    transform: translate(0, -80px) rotate(-15deg) scale(0.5);
-    opacity: 0;
-  }
-  60% {
-    opacity: 1;
-  }
-  100% {
-    transform: translate(0, 0) rotate(0deg) scale(1);
-    opacity: 1;
-  }
-}
-
-/* Chip slide to pot */
-@keyframes chipToPot {
-  0% {
-    transform: translateY(0) scale(1);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-40px) scale(0.7);
-    opacity: 0;
-  }
-}
-
-/* Pot slide to winner */
-@keyframes potToWinner {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.3); }
-  100% { transform: scale(1); }
-}
-
-.animate-pot-win {
-  animation: potToWinner 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -96,6 +53,16 @@
   }
 }
 
+/* Home: one column beside the artwork, or two on a short, wide phone. */
+.home > * { width: 100%; max-width: 27rem; }
+@media (max-height: 560px) and (min-width: 640px) {
+  .home { display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 0.75rem 1.75rem; padding-block: 0.5rem; background: rgba(10, 12, 19, 0.72); }
+  .home > * { max-width: none; }
+  .home h1 { font-size: 2.25rem; }
+  .home h1 + p { margin-top: 0.25rem; font-size: 0.875rem; }
+  .home > :not(section) { grid-column: 1 / -1; }
+}
+
 /* Range slider thumb styling */
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -103,7 +70,7 @@ input[type="range"]::-webkit-slider-thumb {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #fde68a, #d4af37);
+  background: linear-gradient(180deg, #fbe7b4, #c4923f);
   cursor: pointer;
   border: 2px solid rgba(0,0,0,0.2);
   box-shadow: 0 2px 6px rgba(0,0,0,0.3);
@@ -113,7 +80,7 @@ input[type="range"]::-moz-range-thumb {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #fde68a, #d4af37);
+  background: linear-gradient(180deg, #fbe7b4, #c4923f);
   cursor: pointer;
   border: 2px solid rgba(0,0,0,0.2);
   box-shadow: 0 2px 6px rgba(0,0,0,0.3);
@@ -127,26 +94,18 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 2px;
 }
 
-/* Suit colors */
-.suit-h { color: #ef4444; }
-.suit-d { color: #3b82f6; }
-.suit-c { color: #22c55e; }
-.suit-s { color: #1f2937; }
-
-/* ===== LIGHT THEME ===== */
-.theme-light {
-  --bg-primary: #f5f5f5;
-  --bg-secondary: #e8e8e8;
-  --text-primary: #1a1a1a;
-  --text-secondary: #555;
-}
-
-.theme-light .bg-gray-950 { background-color: #f0f0f0 !important; }
-.theme-light .bg-gray-900 { background-color: #e0e0e0 !important; }
-.theme-light .bg-gray-800 { background-color: #d0d0d0 !important; }
-.theme-light .text-white { color: #1a1a1a !important; }
-.theme-light .text-gray-300 { color: #444 !important; }
-.theme-light .text-gray-400 { color: #666 !important; }
-.theme-light .text-gray-500 { color: #777 !important; }
-.theme-light .border-gray-800 { border-color: #ccc !important; }
-.theme-light .border-gray-700 { border-color: #bbb !important; }
+/* ===== LIGHT THEME =====
+   The guide and hand chart only: `.room` marks the table, which stays dark like a real one. */
+.theme-light .bg-gray-950:not(.room, .room *) { background-color: #f4f1ea !important; }
+.theme-light .bg-gray-900:not(.room, .room *) { background-color: #ebe6db !important; }
+.theme-light .bg-gray-900\/90:not(.room, .room *) { background-color: #ebe6db !important; }
+.theme-light .bg-gray-900\/80:not(.room, .room *) { background-color: #fffdf8 !important; }
+.theme-light .bg-gray-900\/60:not(.room, .room *) { background-color: #ebe6db !important; }
+.theme-light .bg-gray-800:not(.room, .room *) { background-color: #ddd6c7 !important; }
+.theme-light .text-white:not(.room, .room *) { color: #1a1712 !important; }
+.theme-light .text-gray-200:not(.room, .room *) { color: #2e2a22 !important; }
+.theme-light .text-gray-300:not(.room, .room *) { color: #443f35 !important; }
+.theme-light .text-gray-400:not(.room, .room *) { color: #5f594d !important; }
+.theme-light .text-gray-500:not(.room, .room *) { color: #736c5f !important; }
+.theme-light .border-gray-800:not(.room, .room *) { border-color: #d3cbba !important; }
+.theme-light .border-gray-700:not(.room, .room *) { border-color: #c4bba8 !important; }

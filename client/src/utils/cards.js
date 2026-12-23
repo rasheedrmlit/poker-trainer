@@ -1,5 +1,5 @@
 const SUIT_SYMBOLS = { h: '\u2665', d: '\u2666', c: '\u2663', s: '\u2660' };
-const SUIT_COLORS = { h: '#ef4444', d: '#3b82f6', c: '#22c55e', s: '#111827' };
+const SUIT_COLORS = { h: '#c41e2e', d: '#1d5bb8', c: '#17733d', s: '#14161c' };
 const SUIT_NAMES = { h: 'hearts', d: 'diamonds', c: 'clubs', s: 'spades' };
 
 export function formatCard(card) {

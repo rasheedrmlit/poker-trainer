@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Icon from '../components/Icon';
 
 const SECTIONS = [
   {
@@ -578,21 +579,21 @@ export default function Guide() {
       // Check if it's a list item
       if (paragraph.trim().match(/^[\d]+\./)) {
         return (
-          <p key={i} className="text-gray-300 text-sm leading-relaxed mb-2 pl-2">
+          <p key={i} className="text-gray-300 text-sm lg:text-[15px] leading-relaxed mb-2 pl-2">
             {rendered}
           </p>
         );
       }
       if (paragraph.trim().startsWith('- ')) {
         return (
-          <p key={i} className="text-gray-300 text-sm leading-relaxed mb-1.5 pl-4">
+          <p key={i} className="text-gray-300 text-sm lg:text-[15px] leading-relaxed mb-1.5 pl-4">
             {rendered}
           </p>
         );
       }
 
       return (
-        <p key={i} className="text-gray-300 text-sm leading-relaxed mb-3">
+        <p key={i} className="text-gray-300 text-sm lg:text-[15px] leading-relaxed mb-3">
           {rendered}
         </p>
       );
@@ -605,13 +606,13 @@ export default function Guide() {
       <div className="bg-gray-900/90 border-b border-gray-800 px-4 py-3 flex items-center gap-3 shrink-0">
         <button
           onClick={() => navigate('/')}
+          aria-label="Back"
           className="w-8 h-8 flex items-center justify-center rounded-lg bg-gray-800 text-gray-400 active:bg-gray-700"
-        >
-          ←
+        ><Icon name="back" />
         </button>
         <div>
-          <h1 className="text-lg font-bold text-white">Strategy Guide</h1>
-          <p className="text-[10px] text-gray-500">From beginner to advanced</p>
+          <h1 className="font-display text-2xl font-semibold leading-tight text-white">Strategy Guide</h1>
+          <p className="text-xs text-gray-400">From beginner to advanced</p>
         </div>
       </div>
 
@@ -623,7 +624,7 @@ export default function Guide() {
             onClick={() => { setActiveSection(s.id); setExpandedTopic(null); }}
             className={`shrink-0 px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
               activeSection === s.id
-                ? 'bg-gold text-black'
+                ? 'btn-gold'
                 : 'bg-gray-800 text-gray-400 active:bg-gray-700'
             }`}
           >
@@ -633,15 +634,15 @@ export default function Guide() {
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto px-4 py-4">
+      <div className="flex-1 overflow-y-auto px-4 py-4 lg:py-8">
         {section && (
-          <>
+          <div className="mx-auto max-w-3xl">
             {/* Section header */}
-            <div className="flex items-center gap-2 mb-4">
+            <div className="mb-4 flex flex-row-reverse items-center justify-end gap-3">
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${section.levelColor}`}>
                 {section.level}
               </span>
-              <h2 className="text-xl font-black text-white">{section.title}</h2>
+              <h2 className="font-display text-3xl font-semibold text-white">{section.title}</h2>
             </div>
 
             {/* Topics */}
@@ -655,8 +656,8 @@ export default function Guide() {
                       onClick={() => setExpandedTopic(isExpanded ? null : topicKey)}
                       className="w-full flex items-center justify-between px-4 py-3.5 active:bg-gray-800/50"
                     >
-                      <span className="text-sm font-semibold text-gray-200 text-left">{topic.title}</span>
-                      <span className="text-gray-500 text-xs shrink-0 ml-2">{isExpanded ? '▼' : '▶'}</span>
+                      <span className="text-left text-sm font-semibold text-gray-200 lg:text-base">{topic.title}</span>
+                      <Icon name="chevron" size={16} className={`ml-2 shrink-0 text-gray-500 transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
                     </button>
                     {isExpanded && (
                       <div className="px-4 pb-4 pt-0 border-t border-gray-800/50 animate-fade-in">
@@ -678,7 +679,7 @@ export default function Guide() {
                     setExpandedTopic(null);
                     window.scrollTo(0, 0);
                   }}
-                  className="flex-1 bg-gray-800 text-gray-300 font-semibold py-3 rounded-xl text-sm active:bg-gray-700"
+                  className="btn btn-slate flex-1 py-3 text-sm"
                 >
                   ← Previous
                 </button>
@@ -691,13 +692,13 @@ export default function Guide() {
                     setExpandedTopic(null);
                     window.scrollTo(0, 0);
                   }}
-                  className="flex-1 bg-gold text-black font-semibold py-3 rounded-xl text-sm active:scale-[0.98]"
+                  className="btn btn-gold flex-1 py-3 text-sm"
                 >
                   Next: {SECTIONS[SECTIONS.findIndex(s => s.id === activeSection) + 1]?.title} →
                 </button>
               )}
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>

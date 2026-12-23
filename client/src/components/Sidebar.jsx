@@ -23,12 +23,12 @@ export default function Sidebar({
   bankrollHistory,
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex">
+    <div className="room fixed inset-0 z-50 flex">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <div className="relative ml-auto w-full max-w-sm bg-gray-900 h-full overflow-y-auto animate-slide-up">
+      <div className="relative ml-auto w-full max-w-sm bg-gray-900 h-full overflow-y-auto animate-slide-up border-l border-gold/25">
         <div className="sticky top-0 bg-gray-900 z-10 border-b border-gray-800">
           <div className="flex items-center justify-between px-4 py-3">
-            <h2 className="text-lg font-bold text-white">Dashboard</h2>
+            <h2 className="font-display text-2xl font-semibold text-white">Your session</h2>
             <button onClick={onClose} className="text-gray-400 active:text-white p-1">
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -252,7 +252,7 @@ function AchievementsTab() {
         const isUnlocked = !!unlocked[a.id];
         return (
           <div key={a.id} className={`flex items-center gap-3 p-3 rounded-xl ${isUnlocked ? 'bg-gray-800' : 'bg-gray-800/40 opacity-50'}`}>
-            <div className="text-2xl">{isUnlocked ? a.icon : '🔒'}</div>
+            <div className="text-2xl"><span className={isUnlocked ? '' : 'grayscale'}>{a.icon}</span></div>
             <div className="flex-1">
               <div className={`text-sm font-bold ${isUnlocked ? 'text-white' : 'text-gray-500'}`}>{a.name}</div>
               <div className="text-xs text-gray-400">{a.desc}</div>
@@ -314,7 +314,7 @@ function SettingsTab() {
           <input type="range" min="0" max="1" step="0.05" value={sfxVol}
             onChange={e => { const v = parseFloat(e.target.value); setSfxVol(v); setSfxVolume(v); }}
             className="w-full h-2 appearance-none rounded-full bg-gray-700 outline-none"
-            style={{ background: `linear-gradient(90deg, #d4af37 0%, #d4af37 ${sfxVol * 100}%, #374151 ${sfxVol * 100}%, #374151 100%)` }}
+            style={{ background: `linear-gradient(90deg, #e2bd6b 0%, #e2bd6b ${sfxVol * 100}%, #374151 ${sfxVol * 100}%, #374151 100%)` }}
           />
         </div>
       )}
@@ -337,7 +337,7 @@ function SettingsTab() {
           <input type="range" min="0" max="1" step="0.05" value={musVol}
             onChange={e => { const v = parseFloat(e.target.value); setMusVol(v); setMusicVolume(v); }}
             className="w-full h-2 appearance-none rounded-full bg-gray-700 outline-none"
-            style={{ background: `linear-gradient(90deg, #d4af37 0%, #d4af37 ${musVol * 100}%, #374151 ${musVol * 100}%, #374151 100%)` }}
+            style={{ background: `linear-gradient(90deg, #e2bd6b 0%, #e2bd6b ${musVol * 100}%, #374151 ${musVol * 100}%, #374151 100%)` }}
           />
         </div>
       )}
@@ -375,7 +375,6 @@ function SettingsTab() {
 
         {customTrack && (
           <div className="mt-2 flex items-center gap-2 bg-gray-900/50 rounded-lg p-2">
-            <span className="text-lg">🎵</span>
             <span className="text-xs text-gray-300 truncate flex-1">{customTrack}</span>
           </div>
         )}
@@ -393,10 +392,13 @@ function SettingsTab() {
       />
       <SettingToggle
         label="Dark Mode"
-        desc="Toggle between dark and light theme"
+        desc="For the guide and hand chart. The table is always dark"
         value={theme === 'dark'}
         onChange={() => { const t = toggleTheme(); setThemeState(t); }}
       />
+      <p className="px-1 text-xs text-gray-500">
+        Player emblems from <a href="https://game-icons.net" target="_blank" rel="noopener" className="underline">game-icons.net</a> by Lorc, Delapouite and contributors, CC BY 3.0.
+      </p>
     </div>
   );
 }

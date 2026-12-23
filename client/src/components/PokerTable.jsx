@@ -1,14 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Card from './Card';
 import Chips from './Chips';
 import PlayerSeat from './PlayerSeat';
 import PreflopBadge from './PreflopBadge';
+import Suit from './Suit';
+import { art, tableArt } from '../utils/art';
+import { useFelt } from '../utils/feltThemes';
 
-// Room kept clear around the table so seats on the rail never leave the screen.
+// Room kept clear around the rail so seats never leave the screen.
 const INSET = {
-  desktop: { top: 74, right: 92, bottom: 44, left: 92 },
-  mobile: { top: 40, right: 56, bottom: 32, left: 56 }
+  desktop: { top: 78, side: 96, bottom: 56 },
+  compact: { top: 42, side: 58, bottom: 34 }
 };
+const LONGEST = 2.7; // past this shape the table is centred instead of stretched
 
 /** Seat `i` of `count` as a percentage of the table box; seat 0 is bottom centre. */
 function seatPosition(i, count) {
@@ -19,70 +23,57 @@ function seatPosition(i, count) {
 const isTopSeat = ({ x, y }) => y < 10 && Math.abs(x - 50) < 10;
 
 /** Where a seat's bet lies: on the felt, on the way to the pot. */
-function betPosition(i, { x, y }, short) {
-  if (i === 0) return { x: 34, y: 80 }; // beside the hero's cards, not under them
-  if (short && isTopSeat({ x, y })) return { x: 57, y: 15 }; // shares a row with the pot
-  const pull = 0.3;
+function betPosition(i, count, { x, y }, { compact, short }) {
+  if (i === 0) return compact ? { x: 33, y: 80 } : { x: 31, y: 80 }; // beside the hero's cards, not under them
+  if (short && isTopSeat({ x, y })) return { x: 58, y: 17 }; // shares a row with the pot
+  if (count >= 8 && (i === 1 || i === count - 1)) { // clear of the hero's bet and of their own cards
+    return { x: 50 + Math.sign(x - 50) * (compact ? 18 : 19), y: compact ? 62 : 67 };
+  }
+  const pull = 0.31;
   return { x: x + (50 - x) * pull, y: y + (47 - y) * pull };
 }
 
-const OVAL = '50% / 50%';
+/**
+ * Lays the table out in the space beside the coach column, on any device.
+ * `compact` shrinks the seats; `short` also shrinks the hero's cards so they
+ * clear the board.
+ */
+function useLayout(ref) {
+  const [layout, setLayout] = useState(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const { clientWidth: width, clientHeight: height } = ref.current;
+      const compact = width < 780 || height < 430;
+      const inset = INSET[compact ? 'compact' : 'desktop'];
+      const h = Math.max(120, height - inset.top - inset.bottom);
+      const w = Math.min(width - inset.side * 2, h * LONGEST);
+      setLayout({ compact, short: height < 340, left: (width - w) / 2, top: inset.top, width: w, height: h });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref]);
+  return layout;
+}
 
-function Felt({ compact }) {
+export default function PokerTable(props) {
+  const root = useRef(null);
+  const layout = useLayout(root);
   return (
-    <div className="absolute inset-0" style={{
-      borderRadius: OVAL,
-      padding: compact ? 7 : 16,
-      background: `linear-gradient(175deg, color-mix(in srgb, var(--rail-light, #8b6914) 85%, white) 0%, var(--rail, #5c3a1e) 22%,
-        color-mix(in srgb, var(--rail, #5c3a1e) 45%, black) 70%, var(--rail, #5c3a1e) 100%)`,
-      boxShadow: '0 24px 60px rgba(0,0,0,0.75), inset 0 2px 3px rgba(255,255,255,0.35), inset 0 -4px 8px rgba(0,0,0,0.5)'
+    <div ref={root} className="relative h-full w-full overflow-hidden bg-[#0a0c13]" style={{
+      backgroundImage: `radial-gradient(ellipse 75% 75% at 50% 45%, transparent 30%, rgba(5,6,10,0.85) 100%), url(${art('floor')})`,
+      backgroundSize: 'cover', backgroundPosition: 'center'
     }}>
-      <div className="relative h-full w-full" style={{
-        borderRadius: OVAL,
-        background: 'radial-gradient(ellipse at 50% 38%, var(--felt-light, #2a7a42) 0%, var(--felt, #1a5c2e) 48%, var(--felt-dark, #0f3d1e) 100%)',
-        boxShadow: `0 0 0 ${compact ? 2 : 3}px rgba(0,0,0,0.55), inset 0 8px 36px rgba(0,0,0,0.55)`
-      }}>
-        {/* Cloth weave */}
-        <div className="absolute inset-0" style={{
-          borderRadius: OVAL, opacity: 0.07,
-          backgroundImage: 'repeating-linear-gradient(45deg, #fff 0 1px, transparent 1px 3px), repeating-linear-gradient(-45deg, #000 0 1px, transparent 1px 3px)'
-        }} />
-        {/* Betting line */}
-        <div className="absolute" style={{
-          inset: compact ? '13% 9%' : '14% 10%',
-          borderRadius: OVAL,
-          border: '1.5px solid color-mix(in srgb, var(--felt-accent, #d4af37) 32%, transparent)'
-        }} />
-      </div>
+      {layout && <TableTop {...props} layout={layout} />}
     </div>
   );
 }
 
-/**
- * Measures the space beside the coach column, on any device. `compact` shrinks
- * the seats; `short` also shrinks the hero's cards so they clear the board.
- */
-function useTableSize(ref) {
-  const [size, setSize] = useState(() => ({
-    compact: window.innerWidth < 1100 || window.innerHeight < 500,
-    short: window.innerHeight < 440
-  }));
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      const compact = width < 780 || height < 430;
-      const short = height < 340;
-      setSize(old => (old.compact === compact && old.short === short ? old : { compact, short }));
-    });
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, [ref]);
-  return size;
-}
-
-export default function PokerTable({ gameState, playerId, lastAction, handComplete, isTraining = false }) {
-  const root = useRef(null);
-  const { compact, short } = useTableSize(root);
+function TableTop({ gameState, playerId, lastAction, handComplete, isTraining = false, layout }) {
+  const { compact, short, left, top, width, height } = layout;
+  const felt = useFelt();
+  const picture = tableArt(width, height, felt);
   const { players = [], communityCards: board = [], state } = gameState;
   const complete = state === 'hand_complete';
 
@@ -101,80 +92,90 @@ export default function PokerTable({ gameState, playerId, lastAction, handComple
   const topSeatBet = !complete && seats.some((p, i) => p.bet > 0 && isTopSeat(seatPosition(i, seats.length)));
   const pot = result ? result.pot : gameState.pot;
   const bb = gameState.config?.bigBlind || 2;
-  const boardSize = compact ? 'md' : 'board';
-  const slot = compact ? 48 : 58;
+  const slot = compact ? 50 : 66;
 
   return (
-    <div ref={root} className="relative h-full w-full overflow-hidden" style={{
-      background: 'radial-gradient(ellipse at 50% 40%, #232838 0%, #11141d 55%, #07080c 100%)'
-    }}>
-      <div className="absolute" style={INSET[compact ? 'mobile' : 'desktop']}>
-        <Felt compact={compact} />
+    <div className="absolute" style={{ left, top, width, height }}>
+      <img src={picture.src} alt="" draggable="false" className="pointer-events-none absolute max-w-none" style={picture.style} />
 
-        {/* Pot */}
-        {pot > 0 && (
-          <div className="absolute z-10 -translate-x-1/2 -translate-y-1/2" style={{ left: short && topSeatBet ? '43%' : '50%', top: short ? '15%' : compact ? '21%' : '27%' }}>
-            <Chips amount={pot} size={compact ? 16 : 22} limit={7} />
+      {!compact && (
+        <div aria-hidden="true" className="absolute left-1/2 whitespace-nowrap text-center font-display font-semibold text-white mix-blend-overlay transition-opacity duration-300"
+          style={{
+            top: '59%', fontSize: Math.min(width * 0.042, 40), letterSpacing: '0.16em', lineHeight: 1.1,
+            opacity: topHand ? 0 : 0.42, transform: 'translateX(-50%) perspective(900px) rotateX(24deg)'
+          }}>
+          POKER TRAINER
+          <div className="mt-1 flex justify-center gap-[0.8em]" style={{ fontSize: '0.4em' }}>
+            {['s', 'h', 'c', 'd'].map(s => <Suit key={s} suit={s} />)}
           </div>
-        )}
-
-        {/* Board */}
-        <div className="absolute left-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2" style={{ top: short ? '40%' : compact ? '45%' : '46%', gap: compact ? 4 : 7 }}>
-          {[0, 1, 2, 3, 4].map(i => (board[i] ? (
-            <Card
-              key={board[i].rank + board[i].suit}
-              card={board[i]}
-              size={boardSize}
-              delay={i * 110}
-              highlight={!!winningCards?.has(board[i].rank + board[i].suit)}
-              dim={!!winningCards && !winningCards.has(board[i].rank + board[i].suit)}
-            />
-          ) : (
-            <div key={i} style={{
-              width: slot, height: slot * 1.4, borderRadius: slot * 0.12,
-              border: '1px solid rgba(255,255,255,0.07)', background: 'rgba(0,0,0,0.1)'
-            }} />
-          )))}
         </div>
+      )}
 
-        {topHand?.handName && (
-          <div className="absolute left-1/2 z-20 -translate-x-1/2 animate-fade-in whitespace-nowrap rounded-full bg-gold px-3 py-0.5 text-xs font-black text-black shadow-lg"
-            style={{ top: compact ? '60%' : '58%' }}>
-            {topHand.name}: {topHand.handName}
-          </div>
-        )}
+      {pot > 0 && (
+        <div className="absolute z-10 -translate-x-1/2 -translate-y-1/2" style={{ left: short && topSeatBet ? '42%' : '50%', top: short ? '17%' : compact ? '20%' : '24%' }}>
+          <Chips amount={pot} size={compact ? 24 : 36} piles={compact ? 2 : 4} limit={compact ? 4 : 7} />
+        </div>
+      )}
 
-        {seats.map((player, i) => {
-          const at = seatPosition(i, seats.length);
-          const bet = betPosition(i, at, short);
-          return (
-            <div key={player.id}>
-              {player.bet > 0 && !complete && (
-                <div className="absolute z-10 -translate-x-1/2 -translate-y-1/2" style={{ left: `${bet.x}%`, top: `${bet.y}%` }}>
-                  <div className="animate-chip-toss"><Chips amount={player.bet} size={compact ? 13 : 18} limit={4} /></div>
-                </div>
-              )}
-              <PlayerSeat
-                player={player}
-                x={at.x}
-                y={at.y}
-                isHero={player.id === playerId}
-                isActive={player.id === gameState.currentPlayerId}
-                lastAction={lastAction?.playerId === player.id ? lastAction : null}
-                complete={complete}
-                winner={winners.get(player.id)}
-                winningCards={winningCards}
-                compact={compact}
-                short={short}
-              />
-            </div>
-          );
-        })}
-
-        {isTraining && state === 'preflop' && hero?.holeCards?.length === 2 && !hero.folded && (
-          <PreflopBadge cards={hero.holeCards} effectiveBB={Math.round((hero.stack + hero.bet) / bb)} compact={compact} />
-        )}
+      {/* Board, tipped back to lie on the cloth */}
+      <div className="absolute left-1/2 z-10 flex" style={{
+        top: short ? '42%' : compact ? '45%' : '45%', gap: compact ? 4 : 8,
+        transform: 'translate(-50%, -50%) perspective(900px) rotateX(16deg)'
+      }}>
+        {[0, 1, 2, 3, 4].map(i => (board[i] ? (
+          <Card
+            key={board[i].rank + board[i].suit}
+            card={board[i]}
+            size={compact ? 'md' : 'board'}
+            delay={i * 110}
+            highlight={!!winningCards?.has(board[i].rank + board[i].suit)}
+            dim={!!winningCards && !winningCards.has(board[i].rank + board[i].suit)}
+          />
+        ) : (
+          <div key={i} style={{
+            width: slot, height: slot * 1.4, borderRadius: slot * 0.09,
+            border: '1.5px solid rgba(255,255,255,0.13)', background: 'rgba(0,0,0,0.07)'
+          }} />
+        )))}
       </div>
+
+      {topHand?.handName && (
+        <div className="absolute left-1/2 z-20 -translate-x-1/2 animate-fade-in whitespace-nowrap rounded-full btn-gold px-4 py-0.5 text-xs font-bold lg:text-sm"
+          style={{ top: short ? '60%' : compact ? '62%' : '60%' }}>
+          {result.winners.length > 1 && result.winners.every(w => w.handName === topHand.handName) ? 'Split pot' : topHand.name}: {topHand.handName}
+        </div>
+      )}
+
+      {seats.map((player, i) => {
+        const at = seatPosition(i, seats.length);
+        const bet = betPosition(i, seats.length, at, layout);
+        return (
+          <div key={player.id}>
+            {player.bet > 0 && !complete && (
+              <div className="absolute z-10 -translate-x-1/2 -translate-y-1/2" style={{ left: `${bet.x}%`, top: `${bet.y}%` }}>
+                <div className="animate-chip-toss"><Chips amount={player.bet} size={compact ? 20 : 30} piles={compact ? 1 : 2} limit={5} /></div>
+              </div>
+            )}
+            <PlayerSeat
+              player={player}
+              x={`${at.x}%`}
+              y={`${at.y}%`}
+              isHero={player.id === playerId}
+              isActive={player.id === gameState.currentPlayerId}
+              lastAction={lastAction?.playerId === player.id ? lastAction : null}
+              complete={complete}
+              winner={winners.get(player.id)}
+              winningCards={winningCards}
+              compact={compact}
+              short={short}
+            />
+          </div>
+        );
+      })}
+
+      {isTraining && state === 'preflop' && hero?.holeCards?.length === 2 && !hero.folded && (
+        <PreflopBadge cards={hero.holeCards} effectiveBB={Math.round((hero.stack + hero.bet) / bb)} compact={compact} />
+      )}
     </div>
   );
 }

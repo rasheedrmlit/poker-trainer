@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import Icon from './Icon';
 
 // AI trash talk / table chat lines
 const AI_LINES = {
@@ -88,16 +89,17 @@ export default function TableChat({ lastAction, handComplete, playerId }) {
       {/* Toggle button */}
       <button
         onClick={() => { setOpen(!open); setUnread(0); }}
-        className="absolute bottom-2 left-2 z-30 w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform"
+        aria-label="Table chat"
+        className="absolute bottom-2 left-2 z-30 w-9 h-9 rounded-full flex items-center justify-center text-ivory/80 hover:text-ivory"
         style={{
-          background: 'rgba(0,0,0,0.6)',
+          background: 'rgba(14,17,25,0.85)',
           border: '1px solid rgba(255,255,255,0.1)',
         }}
       >
-        <span style={{ fontSize: 16 }}>💬</span>
+        <Icon name="chat" size={18} />
         {unread > 0 && (
-          <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 flex items-center justify-center">
-            <span className="text-[8px] text-white font-bold">{unread}</span>
+          <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-gold flex items-center justify-center">
+            <span className="text-[9px] text-black font-bold">{unread}</span>
           </div>
         )}
       </button>
@@ -106,7 +108,7 @@ export default function TableChat({ lastAction, handComplete, playerId }) {
       {open && (
         <div className="absolute bottom-2 left-12 z-40 w-64 max-h-60 rounded-xl overflow-hidden animate-fade-in"
           style={{
-            background: 'rgba(15,15,25,0.95)',
+            background: 'rgba(16,19,27,0.97)',
             border: '1px solid rgba(255,255,255,0.1)',
             boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
           }}
@@ -118,7 +120,7 @@ export default function TableChat({ lastAction, handComplete, playerId }) {
             )}
             {messages.map((msg, i) => (
               <div key={i} className="mb-1.5">
-                <span className={`text-[10px] font-bold ${msg.isAI ? 'text-blue-400' : 'text-gold'}`}>
+                <span className={`text-[10px] font-bold ${msg.isAI ? 'text-gray-400' : 'text-gold'}`}>
                   {msg.sender}:
                 </span>
                 <span className="text-xs text-gray-300 ml-1">{msg.text}</span>
@@ -135,12 +137,12 @@ export default function TableChat({ lastAction, handComplete, playerId }) {
               onChange={e => setInput(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && sendMessage()}
               placeholder="Type..."
-              className="flex-1 bg-gray-800 rounded-lg px-2 py-1 text-xs text-white placeholder-gray-600 outline-none"
+              className="field min-w-0 flex-1 px-2 py-1 text-xs"
               maxLength={100}
             />
             <button
               onClick={sendMessage}
-              className="bg-gold text-black font-bold text-xs px-2 py-1 rounded-lg active:scale-95"
+              className="btn btn-gold text-xs px-2.5 py-1"
             >
               Send
             </button>

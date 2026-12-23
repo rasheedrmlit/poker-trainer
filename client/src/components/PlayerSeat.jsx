@@ -1,30 +1,16 @@
 import Card from './Card';
 import OpponentHUD from './OpponentHUD';
+import { art } from '../utils/art';
 import { formatChips, formatNet } from '../utils/cards';
 
-const AVATAR_COLORS = {
-  gto_bot: '#3b82f6',
-  aggro_pro: '#dc2626',
-  nit_reg: '#64748b',
-  loose_rec: '#d97706',
-  elite_hybrid: '#7c3aed',
-  maniac: '#ea580c',
-  rock: '#57534e',
-  trappy: '#059669',
-  calling_station: '#db2777',
-  lag_shark: '#9333ea',
+const ACTIONS = {
+  fold: ['Fold', '#3a4050', '#e8e3d6'],
+  check: ['Check', '#2b5da8', '#fff'],
+  call: ['Call', '#1c7a4a', '#fff'],
+  bet: ['Bet', '#e2bd6b', '#1b1406'],
+  raise: ['Raise', '#e2bd6b', '#1b1406'],
+  allin: ['All in', '#b3242f', '#fff']
 };
-
-const ACTION_STYLES = {
-  fold: ['Fold', 'bg-gray-600 text-gray-100'],
-  check: ['Check', 'bg-blue-600 text-white'],
-  call: ['Call', 'bg-green-600 text-white'],
-  bet: ['Bet', 'bg-yellow-400 text-black'],
-  raise: ['Raise', 'bg-yellow-400 text-black'],
-  allin: ['All in', 'bg-red-600 text-white'],
-};
-
-const getInitials = name => name.replace(/^The /, '').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
 /** One seat. The nameplate is centred on (x, y); cards rise from behind it. */
 export default function PlayerSeat({
@@ -35,72 +21,69 @@ export default function PlayerSeat({
   const cards = player.holeCards || [];
   const faceUp = cards.length === 2;
   const showCards = faceUp ? (isHero || complete) : !out && !complete;
-  const badge = player.isDealer ? 'D' : player.isSB ? 'SB' : player.isBB ? 'BB' : null;
-  const [actionLabel, actionClass] = ACTION_STYLES[lastAction?.type] || [];
+  const puck = player.isDealer ? 'dealer' : player.isSB ? 'sb' : player.isBB ? 'bb' : null;
+  const [actionLabel, actionBg, actionInk] = ACTIONS[lastAction?.type] || [];
   const isWinning = card => winningCards?.has(card.rank + card.suit);
-  const accent = isHero ? '#d4af37' : player.isAI ? AVATAR_COLORS[player.aiType] || '#64748b' : '#0891b2';
+  const medal = isHero ? 'hero' : player.isAI ? player.aiType : 'guest';
+  const medalSize = compact ? 34 : 54;
+  const lit = winner || isActive;
 
   return (
-    <div className="absolute z-20" style={{ left: `${x}%`, top: `${y}%`, transform: 'translate(-50%, -50%)' }}>
+    <div className="absolute z-20" style={{ left: x, top: y, transform: 'translate(-50%, -50%)' }}>
       {showCards && (
         <div
           className="absolute left-1/2 flex justify-center"
           style={{
-            bottom: isHero ? 'calc(100% - 6px)' : 'calc(100% - 10px)',
+            bottom: isHero ? 'calc(100% - 12px)' : compact ? 'calc(100% - 12px)' : 'calc(100% - 16px)',
             transform: 'translateX(-50%)',
-            gap: isHero ? 4 : 2,
-            opacity: out ? 0.45 : 1
+            gap: isHero ? 4 : 0,
+            opacity: out ? 0.5 : 1
           }}
         >
           {[0, 1].map(i => (
-            <Card
-              key={faceUp ? cards[i].rank + cards[i].suit : i}
-              card={cards[i]}
-              faceDown={!faceUp}
-              size={cardSize}
-              delay={i * 60}
-              highlight={!!winner && faceUp && isWinning(cards[i])}
-            />
+            <div key={faceUp ? cards[i].rank + cards[i].suit : i}
+              style={{ transform: `rotate(${(i ? 1 : -1) * (isHero ? 2.5 : 5)}deg)`, transformOrigin: '50% 120%' }}>
+              <Card
+                card={cards[i]}
+                faceDown={!faceUp}
+                size={cardSize}
+                delay={i * 60}
+                highlight={!!winner && faceUp && isWinning(cards[i])}
+              />
+            </div>
           ))}
         </div>
       )}
 
       {actionLabel && !complete && (
-        <div className="absolute left-1/2 -translate-x-1/2 z-30" style={{ bottom: '100%', marginBottom: isHero ? (short ? 63 : compact ? 84 : 101) : 4 }}>
-          <div className={`animate-fade-in whitespace-nowrap rounded-full px-2.5 py-0.5 font-bold shadow-lg ${compact ? 'text-[10px]' : 'text-xs'} ${actionClass}`}>
+        <div className="absolute left-1/2 z-30 -translate-x-1/2" style={{ bottom: '100%', marginBottom: isHero ? (short ? 62 : compact ? 84 : 106) : 6 }}>
+          <div className={`animate-fade-in whitespace-nowrap rounded-full px-2.5 font-semibold tabular-nums ${compact ? 'text-[10px] leading-[18px]' : 'text-xs leading-6'}`}
+            style={{ background: actionBg, color: actionInk, boxShadow: '0 3px 10px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.25)' }}>
             {actionLabel}{lastAction.amount ? ` ${formatChips(lastAction.amount)}` : ''}
           </div>
         </div>
       )}
 
-      <div
-        className={`relative flex items-center rounded-full ${isActive ? 'animate-glow' : ''}`}
-        style={{
-          gap: compact ? 4 : 8,
-          padding: compact ? '2px 9px 2px 2px' : '4px 14px 4px 4px',
-          background: 'linear-gradient(180deg, #262b36 0%, #12151c 100%)',
-          boxShadow: winner
-            ? '0 0 0 2px #f5cf5b, 0 0 24px rgba(245,207,91,0.6)'
-            : isActive ? undefined : '0 0 0 1px rgba(255,255,255,0.12), 0 4px 12px rgba(0,0,0,0.5)',
-          outline: isActive ? '2px solid #f5cf5b' : 'none',
-          filter: out && !isHero ? 'brightness(0.55) saturate(0.5)' : undefined,
-          transition: 'filter 0.3s, box-shadow 0.3s'
-        }}
-      >
-        <div
-          className="flex shrink-0 items-center justify-center rounded-full font-black text-white"
+      <div className="relative flex items-center" style={{ filter: out && !isHero ? 'brightness(0.5) saturate(0.45)' : undefined, transition: 'filter 0.3s' }}>
+        <img src={art(`medal-${medal}`)} alt="" draggable="false" className={`relative z-10 max-w-none rounded-full ${isActive ? 'animate-glow' : ''}`}
           style={{
-            width: compact ? 24 : 34, height: compact ? 24 : 34, fontSize: compact ? 9 : 12,
-            background: `radial-gradient(circle at 35% 25%, color-mix(in srgb, ${accent} 70%, white), ${accent} 60%, color-mix(in srgb, ${accent} 70%, black))`
+            width: medalSize, height: medalSize,
+            boxShadow: winner ? '0 0 0 2px #ffe3a1, 0 0 26px 4px rgba(255,214,130,0.75)' : '0 4px 10px rgba(0,0,0,0.6)'
+          }} />
+        <div
+          className="min-w-0"
+          style={{
+            marginLeft: -medalSize * 0.36,
+            padding: compact ? `2px 10px 2px ${medalSize * 0.36 + 5}px` : `5px 16px 5px ${medalSize * 0.36 + 9}px`,
+            borderRadius: compact ? 8 : 11,
+            background: 'linear-gradient(180deg, #232835 0%, #12151d 60%, #0c0e14 100%)',
+            boxShadow: `inset 0 1px 0 rgba(255,255,255,0.14), 0 0 0 1px ${lit ? '#e2bd6b' : 'rgba(0,0,0,0.6)'}, 0 6px 16px rgba(0,0,0,0.55)`
           }}
         >
-          {getInitials(player.name)}
-        </div>
-        <div className="min-w-0 leading-tight">
-          <div className={`truncate font-semibold ${compact ? 'max-w-[62px] text-[10px]' : 'max-w-[92px] text-xs'} ${isHero ? 'text-gold' : 'text-gray-100'}`}>
+          <div className={`truncate font-medium leading-tight ${compact ? 'max-w-[62px] text-[10px]' : 'max-w-[96px] text-xs'} ${isHero ? 'text-gold' : 'text-ivory/80'}`}>
             {player.name}
           </div>
-          <div className={`font-bold tabular-nums ${compact ? 'text-[10px]' : 'text-[13px]'} ${player.allIn && !complete ? 'text-red-400' : 'text-gray-300'}`}>
+          <div className={`font-bold leading-tight tabular-nums ${compact ? 'text-[11px]' : 'text-[15px]'} ${player.allIn && !complete ? 'text-red-400' : 'text-ivory'}`}>
             {!player.connected ? 'Away'
               : !player.dealtIn ? 'Next hand'
                 : player.allIn && !complete ? 'All in'
@@ -108,26 +91,20 @@ export default function PlayerSeat({
           </div>
         </div>
 
-        {badge && (
-          <div
-            className="absolute flex items-center justify-center rounded-full font-black"
+        {puck && (
+          <img src={art(`button-${puck}`)} draggable="false" className="absolute z-20 max-w-none"
+            alt={{ dealer: 'Dealer button', sb: 'Small blind', bb: 'Big blind' }[puck]}
+            title={{ dealer: 'Dealer button', sb: 'Small blind', bb: 'Big blind' }[puck]}
             style={{
-              top: compact ? -7 : -8, right: compact ? -5 : -6,
-              width: compact ? 16 : 21, height: compact ? 16 : 21, fontSize: compact ? 7 : 9,
-              background: badge === 'D' ? 'radial-gradient(circle at 35% 30%, #fff, #e4dfd0)' : '#334155',
-              color: badge === 'D' ? '#111' : '#e2e8f0',
-              boxShadow: '0 0 0 1.5px rgba(0,0,0,0.5), 0 2px 4px rgba(0,0,0,0.5)'
-            }}
-            title={{ D: 'Dealer button', SB: 'Small blind', BB: 'Big blind' }[badge]}
-          >
-            {badge}
-          </div>
+              width: compact ? 20 : 28, top: compact ? -9 : -12, right: compact ? -8 : -11,
+              filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.6))'
+            }} />
         )}
       </div>
 
-      <div className="absolute left-1/2 top-full -translate-x-1/2 whitespace-nowrap" style={{ marginTop: 3 }}>
+      <div className="absolute left-1/2 top-full z-20 -translate-x-1/2 whitespace-nowrap" style={{ marginTop: compact ? -1 : 0 }}>
         {complete && player.net !== 0 ? (
-          <div className={`animate-fade-in rounded-full bg-black/70 px-2 font-bold tabular-nums ${compact ? 'text-[9px]' : 'text-xs'} ${player.net > 0 ? 'text-green-400' : 'text-red-400'}`}>
+          <div className={`animate-fade-in rounded-full bg-black/75 px-2 font-bold tabular-nums ${compact ? 'text-[10px]' : 'text-xs leading-5'} ${player.net > 0 ? 'text-emerald-300' : 'text-red-300'}`}>
             {formatNet(player.net)}
           </div>
         ) : !isHero && !out && !complete && <OpponentHUD stats={player.stats} compact={compact} />}

@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Icon from './Icon';
 import { formatChips } from '../utils/cards';
 import { useIsMobile } from '../hooks/useIsMobile';
 
-const BUTTONS = {
-  fold: 'linear-gradient(180deg, #b93434, #8f2020)',
-  check: 'linear-gradient(180deg, #2f6fdd, #1f52b0)',
-  call: 'linear-gradient(180deg, #1c9a4b, #127236)',
-  raise: 'linear-gradient(180deg, #ecc14a, #c4951c)'
-};
+const BUTTONS = { fold: 'btn-slate', check: 'btn-green', call: 'btn-green', raise: 'btn-gold' };
 
 const PRESETS = [
   { label: 'Min', size: 'min' },
@@ -23,18 +19,12 @@ function ActionButton({ kind, label, detail, hotkey, onClick, compact }) {
     <button
       onClick={onClick}
       aria-keyshortcuts={hotkey}
-      className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl font-bold transition-transform active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
-      style={{
-        height: compact ? 36 : 54,
-        fontSize: compact ? 13 : 17,
-        background: BUTTONS[kind],
-        color: kind === 'raise' ? '#17130a' : '#fff',
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 3px 10px rgba(0,0,0,0.35)'
-      }}
+      className={`btn min-w-0 flex-1 ${BUTTONS[kind]}`}
+      style={{ height: compact ? 38 : 56, fontSize: compact ? 14 : 18 }}
     >
       <span>{label}</span>
-      {detail && <span className="tabular-nums">{detail}</span>}
-      {!compact && <kbd className="hidden rounded bg-black/20 px-1.5 text-[11px] font-semibold opacity-70 lg:inline">{hotkey}</kbd>}
+      {detail && <span className="font-bold tabular-nums">{detail}</span>}
+      {!compact && <kbd className="ml-1 hidden rounded border border-current px-1.5 font-poker text-[10px] font-medium leading-4 opacity-50 lg:inline">{hotkey}</kbd>}
     </button>
   );
 }
@@ -122,8 +112,8 @@ export default function ActionBar({
   });
 
   const shell = {
-    background: 'linear-gradient(180deg, #171a23, #0c0e14)',
-    borderTop: '1px solid rgba(255,255,255,0.08)'
+    background: 'linear-gradient(180deg, #191d28 0%, #0d0f16 100%)',
+    boxShadow: '0 -1px 0 rgba(226,189,107,0.28), 0 -12px 30px rgba(0,0,0,0.45)'
   };
 
   if (!options) {
@@ -138,7 +128,7 @@ export default function ActionBar({
           <button
             onClick={onToggleCoaching}
             aria-pressed={showCoaching}
-            className={`rounded-lg px-3 py-1.5 text-xs font-bold ${showCoaching ? 'bg-gold/20 text-gold' : 'bg-gray-800 text-gray-400'}`}
+            className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold ${showCoaching ? 'border-gold/50 text-gold' : 'border-white/15 text-gray-400'}`}
           >
             Coach {showCoaching ? 'on' : 'off'}
           </button>
@@ -164,7 +154,7 @@ export default function ActionBar({
                   key={p.label}
                   onClick={() => { setDraft(null); setAmount(value); }}
                   className={`rounded-lg px-2 font-semibold active:scale-95 ${compact ? 'h-8 text-[11px]' : 'h-9 px-3 text-xs'} ${
-                    value === amount ? 'bg-gold text-black' : 'bg-gray-800 text-gray-200 hover:bg-gray-700'
+                    value === amount ? 'btn-gold' : 'border border-white/10 bg-white/5 text-ivory hover:bg-white/10'
                   }`}
                 >
                   {p.label}
@@ -181,7 +171,7 @@ export default function ActionBar({
             value={amount}
             onChange={(e) => { setDraft(null); setAmount(parseFloat(e.target.value)); }}
             className="h-2 min-w-[100px] flex-1 appearance-none rounded-full"
-            style={{ background: `linear-gradient(90deg, #d4af37 ${filled}%, #374151 ${filled}%)` }}
+            style={{ background: `linear-gradient(90deg, #e2bd6b ${filled}%, #2b3142 ${filled}%)` }}
           />
           <label className="relative">
             <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-gray-400">$</span>
@@ -194,7 +184,7 @@ export default function ActionBar({
               onFocus={(e) => e.target.select()}
               onBlur={() => draft !== null && commitDraft()}
               onKeyDown={(e) => { if (e.key === 'Enter') pressRaise(); if (e.key === 'Escape') setRaising(false); }}
-              className={`w-24 rounded-lg border border-gray-600 bg-gray-900 pl-6 pr-2 text-right font-bold tabular-nums text-white outline-none focus:border-gold ${compact ? 'h-8 text-sm' : 'h-9'}`}
+              className={`field w-24 pl-6 pr-2 text-right font-bold tabular-nums ${compact ? 'h-8 text-sm' : 'h-9'}`}
             />
           </label>
         </div>
@@ -204,10 +194,10 @@ export default function ActionBar({
         <button
           onClick={onGetSuggestion}
           title="Get coaching hint (H)"
-          className="shrink-0 rounded-xl border border-gold/40 bg-gold/10 font-bold text-gold active:scale-95"
-          style={{ height: compact ? 36 : 54, padding: compact ? '0 12px' : '0 18px', fontSize: compact ? 12 : 14 }}
+          className="flex shrink-0 items-center gap-1.5 rounded-xl border border-gold/50 font-semibold text-gold transition-colors hover:bg-gold/10"
+          style={{ height: compact ? 38 : 56, padding: compact ? '0 12px' : '0 20px', fontSize: compact ? 13 : 15 }}
         >
-          Hint
+          <Icon name="bulb" size={compact ? 15 : 18} /> Hint
         </button>
         <ActionButton compact={compact} kind="fold" label="Fold" hotkey="F" onClick={() => act({ type: 'fold' })} />
         {options.toCall === 0

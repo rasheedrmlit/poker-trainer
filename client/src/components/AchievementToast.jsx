@@ -21,13 +21,13 @@ export default function AchievementToast({ achievement, onDone }) {
     >
       <div className="flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1 lg:py-2"
         style={{
-          background: '#1c1f2b',
-          border: '1px solid rgba(212,175,55,0.5)',
+          background: 'linear-gradient(180deg, #262b39, #161a24)',
+          border: '1px solid rgba(226,189,107,0.55)',
           boxShadow: '0 4px 16px rgba(0,0,0,0.5)'
         }}
       >
         <span className="text-xl leading-none">{achievement.icon}</span>
-        <span className="text-sm font-bold text-gold">{achievement.name}</span>
+        <span className="font-display text-base font-semibold text-gold">{achievement.name}</span>
         <span className="text-xs text-gray-300">{achievement.desc}</span>
       </div>
     </div>

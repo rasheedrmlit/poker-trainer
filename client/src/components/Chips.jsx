@@ -1,56 +1,60 @@
 import { formatChips } from '../utils/cards';
+import { art } from '../utils/art';
 
-const DENOMINATIONS = [
-  [1000, '#d4a72c', '#8f6c12'],
-  [500, '#7c3aed', '#4c1d95'],
-  [100, '#27272a', '#09090b'],
-  [25, '#15803d', '#0d4f27'],
-  [5, '#dc2626', '#861616'],
-  [1, '#e5e7eb', '#9ca3af'],
-  [0.5, '#60a5fa', '#2563eb']
-];
+const DENOMINATIONS = [1000, 500, 100, 25, 5, 1, 0.5];
+// Measured from the render: picture height, and how far a chip rises above the one below.
+const HEIGHT = 208 / 256;
+const LIFT = 0.0722;
 
-function toChips(amount, limit) {
-  const chips = [];
+/** Splits an amount into piles, one per denomination, largest first. */
+function toPiles(amount, maxPiles, maxChips) {
+  const piles = [];
   let left = amount;
-  for (const [value, face, edge] of DENOMINATIONS) {
-    while (left >= value && chips.length < limit) {
-      chips.push({ face, edge });
-      left -= value;
-    }
+  for (const value of DENOMINATIONS) {
+    const count = Math.floor(left / value + 1e-9);
+    if (count === 0) continue;
+    left -= count * value;
+    piles.push({ value, count: Math.min(count, maxChips) });
+    if (piles.length === maxPiles) break;
   }
-  return chips;
+  return piles;
 }
 
-/** A small stack of casino chips worth `amount`, with its value alongside. */
-export default function Chips({ amount, size = 18, limit = 5, label = true }) {
-  const chips = toChips(amount, limit);
-  const lift = size * 0.2;
-  const height = size * 0.62 + lift * chips.length;
+function Pile({ value, count, size }) {
+  const lift = size * LIFT;
   return (
-    <div className="flex items-center gap-1.5">
-      <svg width={size} height={height} aria-hidden="true" style={{ filter: 'drop-shadow(0 2px 2px rgba(0,0,0,0.45))' }}>
-        {chips.map((chip, i) => {
-          const cy = height - size * 0.31 - lift * (i + 1);
-          const rx = size / 2 - 0.5;
-          const ry = size * 0.28;
-          return (
-            <g key={i}>
-              <ellipse cx={size / 2} cy={cy + lift} rx={rx} ry={ry} fill={chip.edge} />
-              <rect x={0.5} y={cy} width={rx * 2} height={lift} fill={chip.edge} />
-              <ellipse cx={size / 2} cy={cy} rx={rx} ry={ry} fill={chip.face} />
-              <ellipse cx={size / 2} cy={cy} rx={rx * 0.8} ry={ry * 0.8} fill="none"
-                stroke={chip.face === '#e5e7eb' ? '#6b7280' : '#fff'} strokeOpacity={0.75}
-                strokeWidth={size * 0.07} strokeDasharray={`${size * 0.16} ${size * 0.2}`} />
-            </g>
-          );
-        })}
-      </svg>
-      {label && (
-        <span className="rounded-full bg-black/55 px-2 py-0.5 font-bold tabular-nums text-white" style={{ fontSize: size * 0.68, lineHeight: 1.3 }}>
-          {formatChips(amount)}
-        </span>
-      )}
+    <div className="relative shrink-0" style={{ width: size, height: size * HEIGHT + lift * (count - 1) }}>
+      {Array.from({ length: count }, (_, i) => (
+        <img
+          key={i}
+          src={art(`chip-${value}`)}
+          alt=""
+          draggable="false"
+          className="absolute max-w-none"
+          style={{
+            width: size, bottom: i * lift,
+            left: ((i * 7 + value) % 5 - 2) * size * 0.012, // nobody stacks perfectly
+            filter: i === 0 ? `drop-shadow(0 ${size * 0.06}px ${size * 0.06}px rgba(0,0,0,0.55))` : undefined
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Chips worth `amount`, piled by denomination, with the value alongside. */
+export default function Chips({ amount, size = 30, piles = 2, limit = 6 }) {
+  return (
+    <div className="flex items-center" style={{ gap: size * 0.2 }}>
+      <div className="flex items-end">
+        {toPiles(amount, piles, limit).map((pile, i) => (
+          <div key={pile.value} style={{ marginLeft: i ? -size * 0.06 : 0 }}><Pile {...pile} size={size} /></div>
+        ))}
+      </div>
+      <span className="rounded-full bg-black/50 font-semibold tabular-nums text-ivory"
+        style={{ fontSize: Math.max(10, size * 0.42), lineHeight: 1.5, padding: `0 ${size * 0.24}px` }}>
+        {formatChips(amount)}
+      </span>
     </div>
   );
 }
