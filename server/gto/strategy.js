@@ -12,7 +12,7 @@
 const { ACTIONS, GAME_STATES, RANK_VALUES } = require('../../shared/constants');
 const { encodeCard, fastScore, CATEGORY } = require('../../shared/evaluator');
 const { OPENING_RANGES, THREE_BET_RANGES, getHandNotation, getBBDefenseFreq } = require('./ranges');
-const { topFraction } = require('./handRanking');
+const { topFraction, playFraction } = require('./handRanking');
 const { equityVsField, openWidth, fullRingSeat, drawInfo, looseness } = require('./rangeModel');
 
 const BALANCED = {
@@ -87,7 +87,7 @@ function legalRaise(amount, spot, gameState) {
 function preflopStrategy(gameState, player, style, iterations) {
   const spot = readSpot(gameState, player);
   const notation = getHandNotation(player.holeCards[0], player.holeCards[1]);
-  const top = topFraction(notation);
+  const top = playFraction(notation);
   const { position } = player;
   const fullSeat = fullRingSeat(position, spot.dealt);
   const seat = RANGE_SEAT[fullSeat] || fullSeat;
@@ -116,7 +116,7 @@ function preflopStrategy(gameState, player, style, iterations) {
     if (spot.effectiveBB <= 12) {
       const at10 = { UTG: 0.12, MP: 0.16, CO: 0.27, BTN: 0.4, SB: 0.6 }[seat] ?? 0.16;
       const width = (spot.dealt === 2 ? 0.6 : at10) * Math.sqrt(10 / Math.max(2, spot.effectiveBB));
-      const raise = ramp(top, Math.min(0.95, width * style.width), 0.03);
+      const raise = ramp(topFraction(notation), Math.min(0.95, width * style.width), 0.03);
       return done({ raise, fold: 1 - raise }, spot.total, 'shove');
     }
 
@@ -192,9 +192,9 @@ function preflopStrategy(gameState, player, style, iterations) {
       const width = bySeat * price * loose * style.callWidth * (position === 'SB' ? 0.7 : 1);
       call = ramp(top, width, width * 0.2);
     }
-    // Pairs and suited connectors get there cheaply when stacks are deep.
+    // Pairs and suited connectors get there cheaply; deep stacks add the gappers.
     const speculative = notation.length === 2 ||
-      (notation[2] === 's' && RANK_VALUES[notation[0]] - RANK_VALUES[notation[1]] <= 2 && RANK_VALUES[notation[1]] >= 5);
+      (notation[2] === 's' && RANK_VALUES[notation[0]] - RANK_VALUES[notation[1]] <= (deep >= 150 ? 2 : 1) && RANK_VALUES[notation[1]] >= 5);
     if (speculative && commitment <= (deep >= 150 ? 0.05 : 0.035)) call = Math.max(call, 0.8 * Math.min(1, style.callWidth));
 
     const reraise = Math.min(1, threeBet);

@@ -10,7 +10,7 @@
 const { RANKS, SUITS, GAME_STATES, ACTIONS, MIDDLE_POSITIONS } = require('../../shared/constants');
 const { encodeCard, fastScore, CATEGORY } = require('../../shared/evaluator');
 const { getHandNotation } = require('./ranges');
-const { topFraction } = require('./handRanking');
+const { playFraction } = require('./handRanking');
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
@@ -22,7 +22,7 @@ for (let i = 0; i < DECK.length; i++) {
     COMBOS.push({
       a: encodeCard(DECK[i]),
       b: encodeCard(DECK[j]),
-      top: topFraction(getHandNotation(DECK[i], DECK[j]))
+      top: playFraction(getHandNotation(DECK[i], DECK[j]))
     });
   }
 }

@@ -94,8 +94,78 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 2px;
 }
 
+/* ===== STRATEGY GUIDE =====
+   Printed-page colours of its own, so it reads well in both themes. */
+.guide {
+  --g-page: #100f0e; --g-panel: #1a1815; --g-line: #37332e; --g-text: #cfc9bd; --g-muted: #a09a8e; --g-strong: #f3ecdc;
+  --g-accent: #d5b672; --g-raise: #c9a75f; --g-on-raise: #1a1408; --g-call: #2a7452; --g-fold: #2b2825; --g-wrong: #f08080;
+  background: var(--g-page); color: var(--g-text);
+  user-select: text; -webkit-user-select: text;
+}
+.theme-light .guide {
+  --g-page: #f6f2e9; --g-panel: #fffdf8; --g-line: #d9d1c0; --g-text: #3d382f; --g-muted: #6b6456; --g-strong: #1a1712;
+  --g-accent: #7d5a17; --g-raise: #cfa955; --g-call: #2a7452; --g-fold: #e6dfd0; --g-wrong: #b3261e;
+}
+.guide button { user-select: none; -webkit-user-select: none; }
+.guide .animate-deal { animation: none; }
+.guide :is(a, button, input):focus-visible { outline: 2px solid var(--g-accent); outline-offset: 2px; }
+.g-strong { color: var(--g-strong); }
+.g-muted { color: var(--g-muted); }
+.g-panel { background: var(--g-panel); border: 1px solid var(--g-line); border-radius: 6px; }
+.g-rule { border-top: 1px solid var(--g-line); }
+.g-felt {
+  padding: 1.25rem; border-radius: 6px; color: #f3ecdc;
+  background: radial-gradient(120% 140% at 50% 0%, var(--felt, #1a5c2e), var(--felt-dark, #0f3d1e));
+}
+.g-link { color: var(--g-accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+.g-link:hover { text-decoration-color: currentColor; }
+
+.g-choice {
+  padding: 0.4rem 0.7rem; border-radius: 4px; border: 1px solid var(--g-line);
+  font-size: 0.875rem; font-weight: 600; color: var(--g-text);
+}
+.g-choice:hover { border-color: var(--g-muted); }
+.g-choice[aria-pressed="true"] { background: var(--g-raise); border-color: var(--g-raise); color: var(--g-on-raise); }
+
+.g-answer {
+  min-width: 5.5rem; padding: 0.6rem 1.1rem; border-radius: 4px; border: 1px solid var(--g-muted);
+  font-weight: 600; color: var(--g-strong); transition: background 0.15s, opacity 0.15s;
+}
+.g-answer:hover:enabled { background: color-mix(in srgb, var(--g-raise) 22%, transparent); }
+.g-answer.is-right { background: var(--g-call); border-color: var(--g-call); color: #fff; }
+.g-answer.is-wrong { border-color: var(--g-wrong); color: var(--g-wrong); }
+.g-answer.is-out { opacity: 0.45; }
+
+.g-grid { --cell: clamp(25px, min(3.1vw, 6.2vh), 30px); display: grid; grid-template-columns: repeat(13, var(--cell)); gap: 1.5px; }
+.g-grid button { height: var(--cell); border-radius: 2px; font-size: calc(var(--cell) * 0.38); font-weight: 650; line-height: 1; }
+.g-grid .is-picked { outline: 2px solid var(--g-strong); outline-offset: 0; position: relative; z-index: 1; }
+
+.g-range { appearance: none; -webkit-appearance: none; height: 4px; border-radius: 2px; background: var(--g-line); }
+
+/* Running text of a lesson. */
+.lesson { font-size: 1rem; line-height: 1.7; }
+.lesson > p, .lesson > ul, .lesson > ol { margin-top: 1rem; }
+.lesson > p:first-child { font-size: 1.125rem; line-height: 1.65; }
+.lesson > h2 {
+  margin-top: 2.5rem; font-family: 'Bodoni Moda Variable', Georgia, serif;
+  font-size: 1.5rem; font-weight: 600; line-height: 1.25; color: var(--g-strong);
+}
+.lesson > h2:first-child { margin-top: 0; }
+.lesson > :is(p, ul, ol) strong { color: var(--g-strong); font-weight: 650; }
+.lesson > ul { list-style: disc; padding-left: 1.25rem; }
+.lesson > ol { list-style: decimal; padding-left: 1.5rem; }
+.lesson li + li { margin-top: 0.6rem; }
+.lesson li::marker { color: var(--g-accent); font-weight: 600; }
+.lesson a { color: var(--g-accent); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-height: 500px) {
+  .lesson { font-size: 0.9375rem; line-height: 1.6; }
+  .lesson > p:first-child { font-size: 1rem; }
+  .lesson > h2 { margin-top: 1.75rem; font-size: 1.25rem; }
+  .g-felt { padding: 0.9rem; }
+}
+
 /* ===== LIGHT THEME =====
-   The guide and hand chart only: `.room` marks the table, which stays dark like a real one. */
+   The hand chart (the guide has its own colours above): `.room` marks the table, which stays dark like a real one. */
 .theme-light .bg-gray-950:not(.room, .room *) { background-color: #f4f1ea !important; }
 .theme-light .bg-gray-900:not(.room, .room *) { background-color: #ebe6db !important; }
 .theme-light .bg-gray-900\/90:not(.room, .room *) { background-color: #ebe6db !important; }
