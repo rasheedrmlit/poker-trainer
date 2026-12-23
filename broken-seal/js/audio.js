@@ -40,7 +40,20 @@ const FX = {
   crack: () => { hiss(0.09, { vol: 0.2, freq: 1400 }); tone(210, 150, 0.08, { vol: 0.12 }); }, crumble: () => { hiss(0.3, { vol: 0.22, freq: 900, to: 200 }); tone(120, 50, 0.2, { type: 'sine', vol: 0.25 }); }, swing: () => { hiss(0.22, { vol: 0.26, freq: 900, to: 4500, type: 'bandpass' }); tone(700, 260, 0.18, { type: 'triangle', vol: 0.14 }); },
   bossdead: () => { FX.roar(); tune([60, 64, 67, 72, 76, 79, 84], 0.12, { len: 0.5 }); }, win: () => tune([67, 72, 76, 79, 76, 79, 84], 0.11, { len: 0.42, vol: 0.28 }), tap: () => tune([79, 84], 0.05, { vol: 0.16, len: 0.12 }),
 };
-export const play = (name) => { if (ac) FX[name]?.(); };
+// Every power has its own voice.
+const now = () => ac?.currentTime || 0, SHOT = {
+  comet: () => { tone(1250, 620, 0.12, { type: 'square', vol: 0.09, cut: 3800 }); tone(1900, 1300, 0.08, { type: 'sine', vol: 0.08 }); }, ember: () => { hiss(0.22, { vol: 0.24, freq: 700, to: 2200, type: 'bandpass' }); tone(260, 120, 0.16, { type: 'sawtooth', vol: 0.13, cut: 900 }); },
+  frost: () => { tone(2300, 1500, 0.16, { type: 'triangle', vol: 0.13 }); tone(3100, 2700, 0.2, { type: 'sine', vol: 0.06, at: now() + 0.03 }); hiss(0.1, { vol: 0.08, freq: 6000, type: 'highpass' }); }, storm: () => { hiss(0.18, { vol: 0.28, freq: 5200, to: 700 }); tone(1500, 110, 0.2, { type: 'sawtooth', vol: 0.15, cut: 3200 }); tone(90, 45, 0.25, { type: 'sine', vol: 0.3 }); },
+  gale: () => { for (let i = 0; i < 3; i++) hiss(0.16, { vol: 0.15, freq: 1100 + i * 500, to: 4200, type: 'bandpass', at: now() + i * 0.03 }); }, moon: () => { tone(620, 930, 0.22, { type: 'sine', vol: 0.18 }); tone(930, 1240, 0.24, { type: 'sine', vol: 0.09, at: now() + 0.05 }); },
+};
+Object.assign(FX, {
+  shoot: (e) => SHOT[e.kind]?.(), pop: () => { tone(760, 300, 0.09, { type: 'triangle', vol: 0.14 }); hiss(0.07, { vol: 0.1, freq: 3000 }); }, blast: () => { hiss(0.28, { vol: 0.3, freq: 1500, to: 180 }); tone(170, 50, 0.22, { type: 'sine', vol: 0.35 }); }, hop: () => tone(300, 420, 0.06, { type: 'triangle', vol: 0.09 }),
+  freeze: () => tune([96, 91, 86, 98], 0.035, { type: 'sine', vol: 0.12, len: 0.22 }), shatter: () => { hiss(0.28, { vol: 0.25, freq: 5200, type: 'highpass' }); [2600, 3300, 2100, 3900].forEach((f, i) => tone(f, f * 0.9, 0.12, { type: 'triangle', vol: 0.08, at: now() + i * 0.035 })); }, lost: () => tune([79, 74, 67], 0.06, { type: 'square', vol: 0.09 }),
+  lob: () => { tone(280, 560, 0.2, { type: 'triangle', vol: 0.18 }); hiss(0.14, { vol: 0.12, freq: 900, to: 2400, type: 'bandpass' }); }, erupt: () => { hiss(0.22, { vol: 0.28, freq: 900, to: 220 }); tone(130, 260, 0.12, { type: 'sawtooth', vol: 0.15, cut: 700 }); }, burst: () => { FX.slam(); hiss(0.5, { vol: 0.32, freq: 1600, to: 200 }); }, rumble: () => { tone(48, 60, 0.85, { type: 'sawtooth', vol: 0.32, cut: 170, attack: 0.15 }); hiss(0.8, { vol: 0.16, freq: 240 }); },
+  croak: () => { for (let i = 0; i < 5; i++) tone(120 - i * 5, 82, 0.05, { type: 'sawtooth', vol: 0.28, cut: 900, at: now() + i * 0.05 }); }, lick: () => { tone(190, 900, 0.14, { type: 'triangle', vol: 0.26 }); hiss(0.1, { vol: 0.2, freq: 1300 }); }, blub: () => tone(280, 720, 0.12, { type: 'sine', vol: 0.26 }), hiss: () => { hiss(0.55, { vol: 0.24, freq: 5200, type: 'highpass' }); for (let i = 0; i < 6; i++) tone(1500 - i * 60, 900, 0.03, { vol: 0.06, at: now() + i * 0.05 }); }, spit: () => { hiss(0.14, { vol: 0.24, freq: 2600, to: 700, type: 'bandpass' }); tone(420, 180, 0.12, { type: 'triangle', vol: 0.18 }); }, webbed: () => { hiss(0.25, { vol: 0.2, freq: 700 }); tone(260, 130, 0.25, { type: 'triangle', vol: 0.2 }); },
+  screech: () => { tone(1450, 2100, 0.12, { type: 'sawtooth', vol: 0.12, cut: 4200 }); tone(2100, 1050, 0.45, { type: 'sawtooth', vol: 0.13, cut: 4200, at: now() + 0.11 }); }, roll: () => { tone(66, 88, 1.1, { type: 'triangle', vol: 0.36, attack: 0.1 }); hiss(1.1, { vol: 0.2, freq: 420 }); }, punch: () => { tone(90, 210, 0.3, { type: 'sawtooth', vol: 0.2, cut: 700 }); hiss(0.35, { vol: 0.26, freq: 500, to: 2600, type: 'bandpass' }); }, refill: () => {},
+});
+export const play = (name, e = {}) => { if (ac) FX[name]?.(e); };
 
 // chords as semitone roots, melody in scale steps over 32 sixteenths; '.' rests
 const SONGS = {
@@ -54,6 +67,7 @@ const SONGS = {
   crypt: { bpm: 84, swing: 0.2, root: 53, chords: [[0, 3, 7], [8, 12, 15], [5, 8, 12], [7, 11, 14]], lead: ['c...b...c...7...8...7.5.7.......', '3...5...7...c...b...8...7.......'], drum: ['k.......k..k....', '........s.......', 'h...h.h.h...h.h.'], voice: 'sine' },
   forge: { bpm: 132, swing: 0.04, root: 52, chords: [[0, 3, 7], [0, 3, 7], [3, 7, 10], [5, 8, 12]], lead: ['0.0.3.5.6.5.3.0.0.0.3.5.7...a...', 'c.a.7.6.5.3.0...3.5.6.5.3...0...'], drum: ['k.k.k..kk.k.k..k', 's...s..ss...s.s.', 'h.h.hhh.h.h.hhhh'], voice: 'sawtooth' },
   keep: { bpm: 126, swing: 0.08, root: 55, chords: [[0, 3, 7], [0, 3, 7], [8, 12, 15], [7, 11, 14]], lead: ['0.3.7.5.3...2.0.3.5.7...8.7.5.3.', '7.8.a.c.a...8.7.8...7...5.3.2...'], drum: ['k..kk..kk.k.k...', '....s.......s.ss', 'hhh.hhh.hhh.hhhh'], voice: 'sawtooth' },
+  duel: { bpm: 134, swing: 0.06, root: 57, chords: [[0, 3, 7], [5, 8, 12], [8, 12, 15], [7, 11, 14]], lead: ['7.7.c...b.c.a.8.7...5.7.3.......', 'c.c.f...e.f.d.c.b...8.b.7.......'], drum: ['k..kk...k..kk.k.', '....s..s....s...', 'hhh.hhh.hhh.hhhh'], voice: 'square' },
   boss: { bpm: 146, swing: 0, root: 52, chords: [[0, 3, 7], [1, 5, 8], [0, 3, 7], [6, 9, 13]], lead: ['0.0.c.0.b.0.8.7.0.0.8.7.6.7.8.b.', 'c.c.b.8.7.8.b.c.d...c...b...8...'], drum: ['k.k.k.k.k.k.kkk.', '....s.......s..s', 'h.h.h.h.h.h.hhhh'], voice: 'sawtooth' },
 };
 export function setSong(name) { if (song === SONGS[name]) return; song = SONGS[name] || null; step = 0; if (ac) next = ac.currentTime + 0.12; timer ||= setInterval(pump, 40); }
@@ -66,5 +80,5 @@ function note(s, i, at) {
   if (k[b] === 'k') tone(150, 42, 0.17, { ...o, type: 'sine', vol: 0.75 }); if (sn[b] === 's') { hiss(0.13, { ...o, vol: 0.28, freq: 1900, type: 'highpass' }); tone(220, 140, 0.08, { ...o, type: 'triangle', vol: 0.25 }); } if (h[b] === 'h') hiss(0.035, { ...o, vol: b % 4 === 2 ? 0.13 : 0.07, freq: 7500, type: 'highpass' });
   if ('k..k..k...k..k..'[b] === 'k') tone(hz(s.root - 24 + ch[0] + (b === 13 ? 7 : 0)), hz(s.root - 24 + ch[0] + (b === 13 ? 7 : 0)), 0.24, { ...o, type: 'square', vol: 0.26, cut: 420 });
   if (b % 4 === 2 || b === 11) ch.forEach((n) => tone(hz(s.root + n), hz(s.root + n), 0.16, { ...o, type: 'triangle', vol: 0.09 }));
-  if (Math.floor(bar / 4) % 3 !== 2 || s === SONGS.boss) { const c = s.lead[Math.floor(bar / 2) % 2][i % 32]; if (c !== '.') { const n = s.root + 12 + parseInt(c, 16); tone(hz(n), hz(n), 0.27, { ...o, type: s.voice, vol: s.voice === 'sawtooth' ? 0.1 : 0.22, cut: 2400, attack: 0.012 }); } }
+  if (Math.floor(bar / 4) % 3 !== 2 || s === SONGS.boss || s === SONGS.duel) { const c = s.lead[Math.floor(bar / 2) % 2][i % 32]; if (c !== '.') { const n = s.root + 12 + parseInt(c, 16); tone(hz(n), hz(n), 0.27, { ...o, type: s.voice, vol: s.voice === 'sawtooth' || s.voice === 'square' ? 0.1 : 0.22, cut: 2400, attack: 0.012 }); } }
 }

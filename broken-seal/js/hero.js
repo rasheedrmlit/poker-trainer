@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import data from './models/hero.js';
 import { figure, Ribbon, ease } from './toon.js';
 import * as faces from './faces.js';
+import { WEAPON } from './sim.js';
+import { makeSign } from './props.js';
 import { cyl, tor, sph, mesh, joint, halo, shiny } from './kit.js';
 
 export function makeHero() {
@@ -14,6 +16,7 @@ export function makeHero() {
   yo.children[1].position.z = yo.children[2].position.z = 0.1;
   const yoGlow = halo(0xffa030, 1.6, 0.8), string = new THREE.Mesh(cyl(0.012, 0.012, 1, 6), new THREE.MeshBasicMaterial({ color: 0xffe9a0, toneMapped: false }));
   const aura = halo(0xffb030, 2.6, 0); aura.position.set(0, 0.95, -0.5); root.add(aura);
+  const signs = {}, orbit = joint([0, 0, 0]); let shown = null; // the held power circles him as a small sign
 
   const S = { phase: 0, face: 1, squash: 0, blink: 2, was: true, hair: 0, hv: 0, py: 0 }, anchor = new THREE.Vector3(), wind = new THREE.Vector3(), side = new THREE.Vector3();
   function update(p, t, dt, world) {
@@ -39,18 +42,22 @@ export function makeHero() {
     ease(B.head.rotation, 'y', won || dying ? 0 : p.pose ? -0.35 : (sp < 0.05 && !air ? Math.sin(t * 0.6) * 0.25 : 0) - S.face * 0.28 - B.chest.rotation.y * 0.6, slow);
     // yo-yo throw drives the right arm through a full whip
     const y = p.yo, on = !!y; if (on) { const k = Math.sin(Math.min(1, y.t / 0.42) * Math.PI); B.armR.rotation.set(-1.5 - 0.12 * k, 0, -0.12); B.foreR.rotation.x = -0.75 * (1 - k); B.chest.rotation.y = 0.62 * k; B.armL.rotation.x = 0.7 * k; B.head.rotation.y = -0.45 * k - S.face * 0.2; }
+    // a shot without the yo-yo out: arm straight, palm open
+    else if (p.shotT > 0) { const k = p.shotT / 0.18; B.armR.rotation.set(-1.62, 0, -0.08); B.foreR.rotation.x = -0.55 * k; B.chest.rotation.y = 0.35 + 0.15 * k; }
     // hair lags behind the head
     const want = -p.vx * S.face * 0.035 + (p.vy || 0) * -0.012; S.hv += ((want - S.hair) * 130 - S.hv * 11) * Math.min(dt, 0.03); S.hair += S.hv * Math.min(dt, 0.03); B.hair.rotation.x = Math.max(-0.4, Math.min(0.4, S.hair)); B.hair.position.y = fig.rest.hair.y + Math.max(-0.03, Math.min(0.04, -(p.vy || 0) * 0.003));
 
     yo.visible = string.visible = yoGlow.visible = on;
-    if (on) { const w = world.yoyoPos(); yo.position.set(w.x, w.y, 0.25); yo.rotation.z -= dt * 38 * y.dir; const hx = p.x + y.dir * 0.45, len = Math.max(0.05, Math.abs(w.x - hx)); string.position.set((w.x + hx) / 2, w.y, 0.25); string.rotation.z = Math.PI / 2; string.scale.set(1, len, 1); yoGlow.position.copy(yo.position); }
+    if (on) { const w = world.yoyoPos(); yo.position.set(w.x, w.y, 0.25); yo.rotation.z -= dt * 38 * y.dir; const hx = p.x + y.dir * 0.45, len = Math.max(0.05, Math.abs(w.x - hx)); string.position.set((w.x + hx) / 2, w.y, 0.25); string.rotation.z = Math.PI / 2; string.scale.set(1, len, 1); yoGlow.position.copy(yo.position); yoGlow.material.color.set(WEAPON[p.power]?.color || 0xffa030); }
     S.blink -= dt; if (S.blink < -0.11) S.blink = 1.8 + Math.random() * 3;
-    fig.face.material.uniforms.map.value = moods[won ? 'happy' : dying || p.hurtT > 0 ? 'hurt' : on ? 'shout' : S.blink < 0 ? 'blink' : air || sp > 0.4 ? 'run' : 'calm']; fig.flash(p.hurtT > 0.12 ? 0.7 : 0);
+    fig.face.material.uniforms.map.value = moods[won ? 'happy' : dying || p.hurtT > 0 ? 'hurt' : on || p.shotT > 0 ? 'shout' : S.blink < 0 ? 'blink' : air || sp > 0.4 ? 'run' : 'calm']; fig.flash(p.hurtT > 0.12 ? 0.7 : 0);
     root.position.set(p.x, p.y, p.z || 0); root.visible = !(p.inv > 0 && p.hurtT <= 0 && !dying && !won && Math.floor(t * 14) % 2); for (const r of tails) r.root.visible = root.visible;
-    aura.material.opacity = p.comet && !p.pose ? 0.34 + Math.sin(t * 6) * 0.08 : 0;
+    const W = WEAPON[p.power]; aura.material.opacity = W && !p.pose ? 0.34 + Math.sin(t * 6) * 0.08 : 0; orbit.visible = !!W && !p.pose && root.visible;
+    if (W && shown !== p.power) { shown = p.power; aura.material.color.set(W.color); orbit.clear(); orbit.add(signs[shown] ||= makeSign(shown, 0.5)); }
+    if (orbit.visible) { orbit.position.set(p.x + Math.sin(t * 2.6) * 0.72, p.y + 1.95 + Math.sin(t * 3.7) * 0.1, Math.cos(t * 2.6) * 0.5); orbit.rotation.y = Math.sin(t * 3) * 0.6; orbit.scale.setScalar(1 + (p.shotT || 0) * 2.2); }
     root.scale.setScalar(p.scale || 1.06); root.updateMatrixWorld(true);
     tails.forEach((r, i) => { r.root.scale.setScalar(1); anchor.set(0.05 - i * 0.045, 0.245, -0.135).applyMatrix4(B.chest.matrixWorld); const f = S.face; wind.set(-p.vx * 2.2 - f * (p.pose ? 13 : 2.6), 1.2 + sp * 4 - (p.vy || 0) * 0.35 + (p.pose ? 4 : 0), (p.pose ? 1 : -1)); r.update(anchor, wind, dt, t, side.set(0.15, 0.75, 0.65), i * 2); });
   }
   yo.visible = string.visible = yoGlow.visible = false;
-  return { root, extras: [yo, string, yoGlow, ...tails.map((r) => r.root)], update };
+  return { root, extras: [yo, string, yoGlow, orbit, ...tails.map((r) => r.root)], update };
 }

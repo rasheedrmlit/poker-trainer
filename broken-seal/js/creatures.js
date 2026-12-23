@@ -3,23 +3,19 @@ import * as THREE from 'three';
 import { figure, ease, Ribbon, dye } from './toon.js';
 import * as faces from './faces.js';
 import { mesh, joint, sph, tor, cyl, cone, halo, glow, shiny } from './kit.js';
+import { turnTo, wrap, SIDES, walk, stars } from './pose.js';
+import { makeBoss } from './bosses.js';
 import slimeD from './models/slime.js';
 import goblinD from './models/goblin.js';
 import batD from './models/bat.js';
 import skeletonD from './models/skeleton.js';
 import orcD from './models/orc.js';
-import dragonD from './models/dragon.js';
 import wraithD from './models/wraith.js';
 import impD from './models/imp.js';
 
 // Creatures take on the colours of the place they live in.
 const SLIME = { marsh: 0x6fbf3a, caves: 0x7a5cf0, sky: 0xff8fc0, snow: 0x9fe4ff, ruins: 0xe8b04a, forge: 0xff6a24, keep: 0xd8406a }, HOOD = { marsh: 0x2f6b5a, sky: 0x3b62c4, canyon: 0xd9762a, snow: 0x4a6fa5, forge: 0x4a3340, keep: 0x5a2a6a };
 const ORC = { snow: { 0x6fa07c: 0x8fb0c4, 0xa32a3c: 0x2f5a9c }, forge: { 0x6fa07c: 0xa8604a, 0xa32a3c: 0x2a1a22 }, crypt: { 0x6fa07c: 0x7d86a0 }, sky: { 0xa32a3c: 0x3b62c4 }, ruins: { 0x6fa07c: 0xb09058 } }, SKEL = { ruins: { 0x4b4468: 0x9a6a2c, 0x6a2f8a: 0x1f8a8a }, sky: { 0x4b4468: 0x6a86b4 }, snow: { 0x4b4468: 0x4a7a9c, 0xf1e8d2: 0xe4f0f6 }, forge: { 0x4b4468: 0x3a2a30, 0xf1e8d2: 0xc9a68c }, crypt: { 0x4b4468: 0x3a4a5c } };
-
-const turnTo = (o, dir, dt, k) => { o.rotation.y += (dir * k - o.rotation.y) * (1 - Math.exp(-dt * 10)); };
-const wrap = (fig) => { const turn = joint([0, 0, 0], fig.root), root = joint([0, 0, 0], turn); return { root, turn, dispose: () => fig.dispose() }; };
-const SIDES = [['L', 1], ['R', -1]];
-const walk = (B, s, c, k, a, bend = 1) => { for (const [n, z] of SIDES) { const q = s * z, w = c * z; ease(B['leg' + n].rotation, 'x', -q * k - 0.08, a); ease(B['shin' + n].rotation, 'x', (0.18 + Math.max(0, -w + 0.2) * 1.2 * k) * bend, a); ease(B['foot' + n].rotation, 'x', Math.max(0, -q) * 0.4 * k, a); } };
 
 function slime(th) {
   const c = SLIME[th], fig = figure(c ? dye(slimeD, { 0x2f9dff: c }) : slimeD, { faceTex: faces.slime(), alpha: 0.86 }), B = fig.bones, o = wrap(fig); let sq = 0, was = true, lean = 0;
@@ -55,32 +51,21 @@ function skeleton(th, king) {
     B.hips.position.y = (fig.rest.hips.y - 0.03 + Math.abs(w) * 0.03) * k + 0.1 * c; B.hips.position.x = rise ? Math.sin(t * 60) * 0.03 : 0; ease(B.chest.rotation, 'x', b ? 1.25 : 0.14, a); B.chest.rotation.y = s * 0.12 * k; ease(B.head.rotation, 'x', b ? 0.5 : -0.12, a); ease(B.head.rotation, 'z', b ? 0.9 : Math.sin(t * 2) * 0.06, a); ease(B.head.rotation, 'y', b ? 0 : -e.dir * 0.2, a); B.jaw.rotation.x = b ? 0.4 : 0.08 + Math.abs(Math.sin(t * 7)) * 0.14;
     ease(B.armL.rotation, 'x', b ? -1.4 : s * 0.5, a); ease(B.armL.rotation, 'z', b ? 1.2 : 0.18, a); ease(B.foreL.rotation, 'x', b ? 0 : -0.5, a); ease(B.armR.rotation, 'x', b ? -1.4 : -0.55 - s * 0.12, a); ease(B.armR.rotation, 'z', b ? -1.3 : -0.12, a); ease(B.foreR.rotation, 'x', b ? 0 : -0.85 + s * 0.1, a);
     if (king && !b) { // big wind-ups so every swing can be read
-      const q = e.mode === 'slash' ? ((e.modeT - 0.55) / (e.hp <= 4 ? 0.75 : 0.95) + 1) % 1 : 0, up = e.mode === 'windup' || e.mode === 'slash' && q > 0.4, cut = e.mode === 'dash' || e.mode === 'slash' && q < 0.4 && e.modeT > 0.5;
-      if (up) { ease(B.armR.rotation, 'x', -2.7, 0.25); ease(B.foreR.rotation, 'x', -0.7, 0.25); ease(B.chest.rotation, 'x', -0.12, 0.2); B.chest.rotation.y = -0.35; } if (cut) { ease(B.armR.rotation, 'x', -0.75, 0.5); ease(B.foreR.rotation, 'x', -0.1, 0.5); ease(B.chest.rotation, 'x', 0.45, 0.4); B.chest.rotation.y = 0.4; } fig.flash(e.inv > 1.6 ? 0.8 : e.dead ? Math.min(1, e.deadT / 2) : 0);
+      const q = e.mode === 'slash' ? ((e.modeT - 0.55) / (e.hp <= 8 ? 0.75 : 0.95) + 1) % 1 : 0, up = e.mode === 'windup' || e.mode === 'slash' && q > 0.4, cut = e.mode === 'dash' || e.mode === 'slash' && q < 0.4 && e.modeT > 0.5;
+      if (up) { ease(B.armR.rotation, 'x', -2.7, 0.25); ease(B.foreR.rotation, 'x', -0.7, 0.25); ease(B.chest.rotation, 'x', -0.12, 0.2); B.chest.rotation.y = -0.35; } if (cut) { ease(B.armR.rotation, 'x', -0.75, 0.5); ease(B.foreR.rotation, 'x', -0.1, 0.5); ease(B.chest.rotation, 'x', 0.45, 0.4); B.chest.rotation.y = 0.4; } fig.flash(e.hitT > 0 ? 0.8 : e.dead ? Math.min(1, e.deadT / 2) : 0);
     }
     eye.material.opacity = b && !rise ? 0 : 0.38; o.root.updateMatrixWorld(true); an.set(0, 0.29, -0.13).applyMatrix4(B.chest.matrixWorld); const dir = Math.sin(o.turn.rotation.y); wd.set(-e.vx * 2 - dir * (king ? 4 : 1.5), 0, king ? -3 : -1.5); cape.update(an, wd, dt, t, sd.set(Math.cos(o.turn.rotation.y), 0, -dir), e.id);
   }, dispose() { fig.dispose(); cape.g.dispose(); } };
 }
 function orc(th, chief) {
-  const c = chief ? { 0x6fa07c: 0xb5553a, 0x565d78: 0x2e2c3c, 0x3c3552: 0x4a2a24, 0xa32a3c: 0xe8a020, 0x9c3a34: 0x35202c, 0x2b2036: 0xd8402a } : ORC[th], fig = figure(c ? dye(orcD, c) : orcD, { faceTex: faces.orc(), ink: 0.013 }), B = fig.bones, o = wrap(fig), st = joint([0, 2.25, 0]); for (let i = 0; i < 4; i++) { const m = mesh([[sph(0.06, 10, 8), 0xffe14a]], glow, false); m.position.set(Math.cos(i * 1.571) * 0.42, 0, Math.sin(i * 1.571) * 0.42); st.add(m); } o.root.add(st); let ph = 0;
+  const c = chief ? { 0x6fa07c: 0xb5553a, 0x565d78: 0x2e2c3c, 0x3c3552: 0x4a2a24, 0xa32a3c: 0xe8a020, 0x9c3a34: 0x35202c, 0x2b2036: 0xd8402a } : ORC[th], fig = figure(c ? dye(orcD, c) : orcD, { faceTex: faces.orc(), ink: 0.013 }), B = fig.bones, o = wrap(fig), st = stars(2.25, 0.42); o.root.add(st); let ph = 0;
   return { ...o, update(e, t, dt) {
     turnTo(o.turn, e.dir, dt, 0.95); const ch = e.mode === 'charge', wu = e.mode === 'windup', sn = e.mode === 'stun', a = 1 - Math.exp(-dt * 13), cr = e.mode === 'crouch', lp = e.mode === 'leap' || e.mode === 'enter', rs = e.mode === 'rest', mv = !(wu || sn || cr || lp || rs); ph += dt * (ch ? 15 : 4.6) * (mv ? 1 : 0); const s = Math.sin(ph + e.id), c = Math.cos(ph + e.id);
     walk(B, s, c, mv ? (ch ? 0.95 : 0.55) : 0.08, a); ease(B.hips.position, 'y', fig.rest.hips.y - (wu ? 0.13 : 0.03) + Math.abs(c) * 0.05, a); if (wu) { ease(B.shinL.rotation, 'x', 0.7, a); ease(B.shinR.rotation, 'x', 0.7, a); ease(B.legL.rotation, 'x', -0.45, a); ease(B.legR.rotation, 'x', -0.3, a); }
     ease(B.chest.rotation, 'x', ch ? 0.5 : wu ? 0.3 : sn ? 0.35 : 0.12, a); B.chest.rotation.y = s * 0.12; ease(B.head.rotation, 'x', ch || wu ? -0.42 : sn ? 0.25 : -0.12, a); ease(B.head.rotation, 'z', sn ? Math.sin(t * 6) * 0.3 : 0, a); ease(B.head.rotation, 'y', -e.dir * 0.25, a);
-    ease(B.armL.rotation, 'x', sn ? 0.1 : -0.55, a); ease(B.armL.rotation, 'y', sn ? 0.3 : -0.75, a); ease(B.armL.rotation, 'z', sn ? 0.35 : 0.1, a); ease(B.foreL.rotation, 'x', sn ? -0.2 : -0.42, a); ease(B.armR.rotation, 'x', ch ? 0.9 : wu ? 0.7 : s * 0.45, a); ease(B.armR.rotation, 'z', -0.28, a); ease(B.foreR.rotation, 'x', -0.65, a); o.turn.position.x = wu ? Math.sin(t * 55) * 0.025 : 0; st.visible = sn; st.rotation.y = t * 5; fig.flash(e.inv > (chief ? 0.75 : 0.1) ? 0.75 : chief && e.dead ? Math.min(1, e.deadT / 2) : 0);
+    ease(B.armL.rotation, 'x', sn ? 0.1 : -0.55, a); ease(B.armL.rotation, 'y', sn ? 0.3 : -0.75, a); ease(B.armL.rotation, 'z', sn ? 0.35 : 0.1, a); ease(B.foreL.rotation, 'x', sn ? -0.2 : -0.42, a); ease(B.armR.rotation, 'x', ch ? 0.9 : wu ? 0.7 : s * 0.45, a); ease(B.armR.rotation, 'z', -0.28, a); ease(B.foreR.rotation, 'x', -0.65, a); o.turn.position.x = wu ? Math.sin(t * 55) * 0.025 : 0; st.visible = sn; st.rotation.y = t * 5; fig.flash((chief ? e.hitT > 0 : e.inv > 0.1) ? 0.75 : chief && e.dead ? Math.min(1, e.deadT / 2) : 0);
     if (cr || rs) { ease(B.hips.position, 'y', fig.rest.hips.y - 0.3, a); for (const [n] of SIDES) { ease(B['leg' + n].rotation, 'x', -0.95, a); ease(B['shin' + n].rotation, 'x', 1.5, a); ease(B['foot' + n].rotation, 'x', -0.5, a); } ease(B.chest.rotation, 'x', 0.6, a); ease(B.armR.rotation, 'x', rs ? -0.9 : 1.0, a); }
     if (lp) { ease(B.legL.rotation, 'x', -1.1, a); ease(B.shinL.rotation, 'x', 1.4, a); ease(B.legR.rotation, 'x', -0.4, a); ease(B.shinR.rotation, 'x', 1.1, a); ease(B.armR.rotation, 'x', -2.8, a); ease(B.foreR.rotation, 'x', -0.3, a); ease(B.chest.rotation, 'x', -0.1, a); } if (chief && e.dead) { ease(B.chest.rotation, 'x', 1.0, a); ease(B.hips.position, 'y', fig.rest.hips.y - 0.45, a); for (const [n] of SIDES) { ease(B['leg' + n].rotation, 'x', -1.2, a); ease(B['shin' + n].rotation, 'x', 2.1, a); } }
-  } };
-}
-export function dragon() {
-  const fig = figure(dragonD, { ink: 0.02 }), B = fig.bones, o = wrap(fig), maw = halo(0xff7a20, 2, 0); maw.position.set(0, -0.12, 0.72); B.head.add(maw); let open = 0;
-  return { ...o, update(e, t, dt) {
-    turnTo(o.turn, e.dir, dt, 1.12); const fly = e.mode === 'fly' || e.mode === 'enter', dead = e.dead, hurt = !dead && e.inv > 0.45, cr = e.mode === 'crouch', a = 1 - Math.exp(-dt * 9), p = t * 8.5, breath = Math.sin(t * 2);
-    const f = dead ? -1.1 : fly ? Math.sin(p) * 0.7 : cr ? -0.45 : -0.12 + breath * 0.05, g = dead ? -0.5 : fly ? Math.sin(p - 0.9) * 0.5 : cr ? -0.5 : -0.3; for (const [n, z] of SIDES) { ease(B['w1' + n].rotation, 'z', z * f, fly ? 0.5 : a); ease(B['w2' + n].rotation, 'z', z * g, fly ? 0.5 : a); ease(B['w1' + n].rotation, 'y', z * (fly ? 0.15 : 0.75), a); ease(B['leg' + n].rotation, 'x', fly ? 0.75 : cr ? -0.35 : 0, a); ease(B['shin' + n].rotation, 'x', fly ? 0.5 : cr ? 0.55 : 0, a); ease(B['arm' + n].rotation, 'x', fly ? 0.4 : hurt ? -0.7 : breath * 0.06, a); ease(B['fore' + n].rotation, 'x', -0.1 + breath * 0.05, a); }
-    const want = e.mode === 'perch' && e.modeT > 0.6 ? 0.18 + 0.42 * Math.max(0, Math.sin(e.modeT * 6)) : fly ? 0.35 : 0.04; open += ((hurt || dead ? 0.6 : want) - open) * (1 - Math.exp(-dt * 12)); B.jaw.rotation.x = open; maw.material.opacity = dead ? 0 : Math.min(0.9, open * 1.6);
-    const dip = dead ? 0.55 : hurt ? -0.28 : e.mode === 'perch' ? 0.16 + open * 0.12 : cr ? 0.3 : fly ? 0.14 : 0; for (let i = 0; i < 4; i++) { ease(B['neck' + i].rotation, 'x', dip * (i < 2 ? 1.1 : 0.5) + Math.sin(t * 2 - i * 0.6) * 0.03, a); B['neck' + i].rotation.y = Math.sin(t * 1.3 - i * 0.5) * 0.05; } ease(B.head.rotation, 'x', (dead ? 0.2 : -dip * 2.6) - open * 0.2, a);
-    for (let i = 0; i < 6; i++) { B['tail' + i].rotation.y = Math.sin(t * 2.1 - i * 0.65) * (0.09 + i * 0.025); ease(B['tail' + i].rotation, 'x', fly ? Math.sin(t * 4 - i * 0.6) * 0.09 - 0.05 : i > 3 ? 0.05 : 0, a); }
-    ease(B.hips.position, 'y', fig.rest.hips.y + (cr ? -0.2 : fly ? 0.1 : breath * 0.015), a); ease(B.hips.rotation, 'x', fly ? 0.18 : cr ? 0.12 : 0, a); o.turn.position.x = hurt ? Math.sin(t * 70) * 0.07 : 0; o.turn.rotation.z = dead ? Math.min(0.9, e.deadT * 1.1) * -e.dir : 0; fig.flash(e.inv > 0.62 ? 0.8 : dead ? Math.min(1, e.deadT / 2) : 0);
   } };
 }
 function wraith() {
@@ -104,4 +89,4 @@ function imp() {
 // Bosses reuse a sculpt at a larger size, inside a wrapper so the game can still scale the outer root.
 const grown = (m, k) => { const root = joint([0, 0, 0], m.root); m.root.scale.setScalar(k); return { ...m, root }; };
 const warlord = (th) => grown(orc(th, true), 1.55), king = (th) => grown(skeleton(th, true), 1.6);
-export const makeCreature = (type, theme) => ({ slime, goblin, bat, skeleton, orc, dragon, wraith, imp, warlord, king })[type](theme);
+export const makeCreature = (type, theme) => ({ slime, goblin, bat, skeleton, orc, wraith, imp, warlord, king })[type]?.(theme) || makeBoss(type, theme);

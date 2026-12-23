@@ -1,6 +1,6 @@
 // Draws the world the rules describe. Reads the simulation, never changes it.
 import * as THREE from 'three';
-import { T, ENEMY } from './sim.js';
+import { T, ENEMY, WEAPON } from './sim.js';
 import { joint } from './kit.js';
 import { makeHero } from './hero.js';
 import { makeCreature } from './creatures.js';
@@ -9,6 +9,9 @@ import { buildScenery, THEMES } from './scenery.js';
 import { clay } from './kit.js';
 import { light, setMood } from './toon.js';
 
+// shot trails: colours, puffs per second, size, gravity, round instead of star
+const TRAIL = { wave: [[0xffb060, 0xe8c8a0], 40], comet: [[0xffe27a, 0xffffff, 0xff9030], 55], ember: [[0xff8a20, 0xffd050, 0xd83a10], 55, 0.17, -4, 1], frost: [[0xbff4ff, 0xffffff, 0x6fd8ff], 45, 0.13, 3], storm: [[0xc8a0ff, 0xfff8d8, 0x8a5cff], 90, 0.15, 0], gale: [[0xa8ffd0, 0x4fe89a, 0xffffff], 25, 0.11, 0, 1], moon: [[0xdfe8ff, 0xffe27a, 0x9fb4ff], 45, 0.13, 0], fire: [[0xff8a20, 0xffd050, 0xd83a10], 40, 0.14, -2, 1], bubble: [[0xc8ffb0], 5, 0.08, -2, 1], snow: [[0xffffff, 0xdfeaf8], 30, 0.13, 6, 1], icicle: [[0xffffff, 0xbfeeff], 25, 0.1, 6, 1], feather: [[0x9fd0ff, 0xffffff], 14, 0.08, 2, 1], acorn: [[0x9ad04a], 12, 0.1, 6, 1], web: [[0xffffff], 14, 0.08, 4, 1] };
+const PUFF = { acorn: [0xc98a3a, 0x6e4a2a, 0x9ad04a], bubble: [0xc8ffb0, 0xffffff], web: [0xffffff, 0xd8c8ff], feather: [0x5f9ad8, 0xffffff], snow: [0xffffff, 0xdfeaf8], icicle: [0xbfeeff, 0xffffff], wave: [0xffe0b0, 0xffffff] };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FOV = 34;
 
@@ -71,7 +74,7 @@ export class View {
     this.lamps = world.checkpoints.map((c) => { const l = P.makeLantern(); put(l.root, c.x, c.y, -0.9); return l; });
     this.springs = world.springs.map((c) => { const l = P.makeSpring(TH.spring); put(l.root, c.x, c.y); return l; });
     this.portal = world.goal && P.makePortal(); if (this.portal) put(this.portal.root, world.goal.x, world.goal.y, -1.0);
-    this.foes = new Map(); this.items = new Map(); this.shots = new Map(); for (const q of this.parts) q.life = 0;
+    this.foes = new Map(); this.items = new Map(); this.shots = new Map(); this.hazards = new Map(); this.ices = new Map(); this.usedBox = P.makeUsed(); this.myst = myst; for (const q of this.parts) q.life = 0;
     this.snap();
   }
   snap() { const p = this.world.p; this.look.set(p.x + 2, p.y + 3, 0); this.lead = 2; this.baseY = p.y; }
@@ -89,7 +92,7 @@ export class View {
     const w = this.world, p = w.p; this.scenery.update(t);
     if (this.staged) {
       this.cast.book.update(true, t, dt); for (const c of this.cast.list) { c.e.t += dt; c.m.update(c.e, t, dt); if (c.y > 4) c.h.position.y = c.y + Math.sin(t * 2 + c.e.id) * 0.2; }
-      const tp = this.tp ||= { ...p, vx: 0, vy: 0, ground: true, dir: 0.42, yo: null, hurtT: 0, inv: 0, comet: true, pose: 1, z: 1.15, scale: 1.3 }; tp.x = 7.15; tp.y = 3; this.hero.update(tp, t, dt, null);
+      const tp = this.tp ||= { ...p, vx: 0, vy: 0, ground: true, dir: 0.42, yo: null, hurtT: 0, inv: 0, power: 'comet', pose: 1, z: 1.15, scale: 1.3 }; tp.x = 7.15; tp.y = 3; this.hero.update(tp, t, dt, null);
     } else this.sync(w, t, dt);
 
     // particles
@@ -112,12 +115,17 @@ export class View {
       this.lead += (p.dir * 2.6 + p.vx * 0.12 - this.lead) * (1 - Math.exp(-dt * 2));
       if (p.ground || p.y < this.baseY || p.y > this.baseY + 4) this.baseY += (p.y - this.baseY) * (1 - Math.exp(-dt * (p.y < this.baseY ? 7 : 4)));
       let tx = p.x + this.lead, ty = Math.max(4.9, this.baseY + 2.2), D = this.dist;
-      if (a) { const half = Math.tan(FOV * Math.PI / 360) * c.aspect * this.zoom; tx = half * 2 < a.x1 - a.x0 ? Math.max(a.x0 + half - 1, Math.min(a.x1 - half + 1, p.x * 0.6 + a.mid * 0.4)) : a.mid; ty = a.floor + 3.7; if (c.aspect > 1.2) D = Math.max(D, Math.min(23, 11.4 / (Math.tan(FOV * Math.PI / 360) * c.aspect))); }
+      // thumbs cover the bottom corners of a phone on its side, so the ground sits higher there
+      const side = c.aspect > 1.2 && document.body.classList.contains('touch'); if (side) ty = Math.max(3.6, this.baseY + 1.0);
+      // boss fights: hold both fighters in frame, pulling back as they part; a tall phone keeps Malik and leans toward the boss
+      if (a) { const k = Math.tan(FOV * Math.PI / 360), b = w.enemies.find((e) => ENEMY[e.type].boss && !e.dead), bx = b ? b.x : a.mid, gap = Math.abs(bx - p.x) / 2 + 3.4, max = c.aspect > 1.2 ? 15 : Math.max(7.4, k * c.aspect * this.dist);
+        const half = Math.min(max, Math.max(gap, c.aspect > 1.2 ? 10.4 : k * c.aspect * this.dist)), lean = Math.max(0, half - 2.2); D = half / (k * c.aspect); tx = Math.max(p.x - lean, Math.min(p.x + lean, (p.x + bx) / 2)); const lo = a.x0 + half - 1, hi = a.x1 - half + 1; tx = lo < hi ? Math.max(lo, Math.min(hi, tx)) : a.mid; ty = a.floor + (side ? k * D * 0.24 : c.aspect > 1.2 ? Math.max(3.7, k * D - 2.9) : k * D * 0.3);
+        this.off = b && Math.abs(b.x - this.look.x) > half + b.w * 0.4 ? Math.sign(b.x - this.look.x) : 0; } else this.off = 0;
       if (w.state === 'won') { tx = p.x; ty = p.y + 1.7; D = this.dist * 0.6; }
       if (w.state === 'dying') { tx = this.look.x; ty = this.look.y; }
       this.zoom += (D - this.zoom) * (1 - Math.exp(-dt * 2.5)); if (!this.zoom || this.zoom < 5) this.zoom = D;
       const hx = Math.tan(FOV * Math.PI / 360) * c.aspect * D; tx = Math.max(Math.min(hx - 2, w.w / 2), Math.min(w.w - hx + 2, tx));
-      this.look.x += (tx - this.look.x) * (1 - Math.exp(-dt * 7)); this.look.y += (ty - this.look.y) * (1 - Math.exp(-dt * 5));
+      this.look.x += (tx - this.look.x) * (1 - Math.exp(-dt * (a ? 3.5 : 7))); this.look.y += (ty - this.look.y) * (1 - Math.exp(-dt * 5));
       this.shake *= Math.exp(-dt * 7); const k = calm ? 0 : this.shake;
       c.position.set(this.look.x + Math.sin(t * 71) * k, this.look.y + 2.3 + Math.cos(t * 83) * k, this.zoom); c.lookAt(this.look.x + Math.sin(t * 71) * k, this.look.y, 0);
     }
@@ -139,13 +147,19 @@ export class View {
     this.winds.forEach((j, i) => { const c = w.winds[i]; j.root.visible = near(c.x0); j.update(t); if (j.root.visible && Math.random() < dt * 12) this.burst(c.x0 + Math.random() * (c.x1 - c.x0), Math.max(0, c.y0) + Math.random() * 3, 1, { color: [0xffc4d8, 0xffffff, 0x9fe8c0], speed: 0.6, size: 0.12, life: 1.3, grav: -9, up: 4 }); });
     this.track(this.foes, w.enemies, (e) => makeCreature(e.type, this.theme), (e, m) => {
       const boss = !!ENEMY[e.type].boss;
-      const vis = Math.abs(e.x - this.look.x) < Math.tan(FOV * Math.PI / 360) * this.cam.aspect * this.zoom + 3.5 || boss; m.root.visible = vis; for (const x of m.extras || []) x.visible = vis && !e.dead; if (!vis) return; m.root.position.set(e.x, e.y, 0); m.update(e, t, dt);
+      const vis = Math.abs(e.x - this.look.x) < Math.tan(FOV * Math.PI / 360) * this.cam.aspect * this.zoom + 3.5 || boss; m.root.visible = vis; for (const x of m.extras || []) x.visible = vis && !e.dead; if (!vis) return; m.root.position.set(e.x, e.y, 0); if (e.frozen > 0) { if (!e.wasIce) { e.wasIce = true; m.update(e, t, dt); } } else { e.wasIce = false; m.update(e, t, dt, w); }
       if (e.dead && !boss) { m.root.rotation.z += dt * 9 * -Math.sign(e.vx || 1); m.root.position.z = Math.min(3, e.deadT * 4); m.root.scale.setScalar(Math.max(0.05, 1 - Math.max(0, e.deadT - 0.6) * 1.6)); }
       if (e.dead && boss && Math.random() < dt * 30) this.burst(e.x + (Math.random() - 0.5) * 3, e.y + Math.random() * 3, 2, { color: [0xfff0a0, 0xffffff, 0x7fe8d8], speed: 3, size: 0.25, life: 0.8, grav: -3, star: true });
       if (e.dead && boss) m.root.scale.setScalar(Math.max(0.01, 1 - Math.max(0, e.deadT - 1.3) * 0.8));
+      if (boss && e.chill > 0 && Math.random() < dt * 24) this.burst(e.x + (Math.random() - 0.5) * e.w * 2, e.y + Math.random() * e.h, 1, { color: [0xbff4ff, 0xffffff], speed: 0.8, size: 0.14, life: 0.7, grav: 2, up: 0, star: true, z: 1 });
     });
+    this.track(this.ices, w.enemies.filter((e) => e.frozen > 0 && !e.dead), (e) => ({ root: P.makeIce(e.w, e.h) }), (e, m) => { const k = e.frozen < 0.8 ? 0.05 : 0; m.root.position.set(e.x + Math.sin(t * 60) * k, e.y, 0); });
+    this.track(this.hazards, w.hazards, (e) => P.makeHazard(e.kind, e.w, e.h), (e, m) => { m.root.position.set(e.x, e.y, 0.1); m.update(e, t); });
     this.track(this.items, w.items, (e) => P.makeItem(e.kind), (e, m) => { m.root.position.set(e.x, e.y + Math.sin(t * 3) * 0.05, 0.1); m.update(t); });
-    this.track(this.shots, w.shots, (e) => P.makeShot(e.kind, this.theme), (e, m) => { if (e.kind === 'wave') m.root.scale.x = Math.sign(e.vx); m.root.position.set(e.x, e.y, 0.2); if (Math.random() < dt * 40) this.burst(e.x, e.y, 1, { color: e.kind === 'wave' ? this.theme === 'crypt' ? [0xff4a6a, 0xffc0d0] : [0xffb060, 0xe8c8a0] : e.kind === 'fire' ? [0xff8a20, 0xffd050, 0xd83a10] : [0xffe27a, 0xffffff], speed: 1, size: 0.14, life: 0.4, grav: -2, up: 0, star: e.kind !== 'fire', z: -0.5 }); });
+    this.track(this.shots, w.shots, (e) => P.makeShot(e.kind, this.theme), (e, m) => { m.root.position.set(e.x, e.y, 0.2); m.update?.(e, t); const q = TRAIL[e.kind]; if (q && !(e.wait > 0) && Math.random() < dt * q[1]) this.burst(e.x, e.y, 1, { color: e.kind === 'wave' && this.theme === 'crypt' ? [0xff4a6a, 0xffc0d0] : q[0], speed: 1, size: q[2] || 0.14, life: 0.4, grav: q[3] ?? -2, up: 0, star: !q[4], z: -0.5 }); });
+    if (p.web > 0 && Math.random() < dt * 20) this.burst(p.x + (Math.random() - 0.5) * 0.7, p.y + Math.random(), 1, { color: [0xffffff, 0xd8c8ff], speed: 0.4, size: 0.12, life: 0.5, grav: 4, up: 0 });
+    const g = w.enemies.find((e) => e.gust); if (g && Math.random() < dt * 60) { const y = w.arena.floor + Math.random() * 3.4; this.burst(g.x + g.gust * (1 + Math.random() * 3), y, 1, { color: [0xffffff, 0xcfeaff], speed: 0.3, size: 0.11, life: 1, grav: 0, up: 0 }); this.parts[(this.pi - 1) % this.N].vx = g.gust * (13 + Math.random() * 7); }
+    if (w.arena?.active) for (const e of w.enemies) if (e.type === 'wyrm' && e.mode === 'under' && Math.random() < dt * 30) this.burst(e.x + (Math.random() - 0.5) * 1.6, w.arena.floor + 0.1, 1, { color: [0xff8a20, 0x5a4048], speed: 1.5, size: 0.17, life: 0.6, grav: 8, up: 4, chunk: true });
   }
   track(map, list, make, update) {
     const seen = new Set(); for (const e of list) { let m = map.get(e.id); if (!m) { m = make(e); this.dyn.add(m.root, ...(m.extras || [])); map.set(e.id, m); } seen.add(e.id); update(e, m); }
@@ -153,19 +167,26 @@ export class View {
   }
 
   on(e) {
-    const { x, y } = e, S = { slime: [0x35b8ff, 0xa8e8ff], goblin: [0x77b83c, 0xb5412d], bat: [0x7b3fa8, 0xc05ad0], skeleton: [0xf4ead0, 0xcdbf9c], orc: [0x6f8f5e, 0x7d8699], wraith: [0x8a9cff, 0xc9f4ff], imp: [0xe8502a, 0xffb03a], dragon: [0x159a8c, 0xf4c95d] };
+    const { x, y } = e, S = { slime: [0x35b8ff, 0xa8e8ff], goblin: [0x77b83c, 0xb5412d], bat: [0x7b3fa8, 0xc05ad0], skeleton: [0xf4ead0, 0xcdbf9c], orc: [0x6f8f5e, 0x7d8699], wraith: [0x8a9cff, 0xc9f4ff], imp: [0xe8502a, 0xffb03a], dragon: [0x159a8c, 0xf4c95d], treant: [0x86cc3e, 0x8a5c3a], toad: [0x6fa33a, 0xff8ac0], spider: [0x8f5ae0, 0x66f0ff], griffin: [0x5f9ad8, 0xffffff, 0xf0c878], yeti: [0xffffff, 0xc4d8f0], golem: [0xd8a868, 0x3ff0d0], wyrm: [0xff7a1c, 0xffe27a, 0x4a3542] }, W = WEAPON[e.kind], tint = W ? [W.color, 0xffffff] : null;
     ({
       jump: () => this.burst(x, y + 0.05, 5, { color: [0xfff3d6], speed: 2, size: 0.13, life: 0.35, grav: 0, up: 0.3 }),
       land: () => this.burst(x, y + 0.05, 8, { color: [0xfff3d6, 0xe8dcc0], speed: 3, size: 0.14, life: 0.4, grav: 0, up: 0.3 }),
       coin: () => this.burst(x, y, 7, { color: [0xffe27a, 0xffffff], speed: 3.4, size: 0.13, life: 0.45, grav: 4, star: true }),
       page: () => { this.burst(x, y, 34, { color: [0xffe27a, 0xffffff, 0xff9ae0, 0x8fd8ff], speed: 7, size: 0.22, life: 1, grav: 7, star: true }); this.ring(x, y, 0xffe27a, 3.4); },
-      power: () => { this.burst(x, y + 0.4, 22, { color: e.kind === 'heart' ? [0xff5a7a, 0xffc0cc] : [0xffb030, 0xfff0a0], speed: 5, size: 0.18, life: 0.7, grav: 3, star: true }); this.ring(x, y + 0.4, 0xffffff, 2.4); },
+      power: () => { this.burst(x, y + 0.4, 22, { color: e.kind === 'heart' ? [0xff5a7a, 0xffc0cc] : tint, speed: 5, size: 0.18, life: 0.7, grav: 3, star: true }); this.ring(x, y + 0.4, W ? W.color : 0xffffff, 3); if (W) this.ring(x, y + 0.4, 0xffffff, 1.8); },
       stomp: () => { this.ring(x, y, 0xffffff, 1.7, true); this.burst(x, y, 6, { color: [0xffe27a], speed: 5, size: 0.16, life: 0.35, grav: 0, star: true }); this.shake = Math.max(this.shake, 0.07); },
       kill: () => { this.burst(x, y, 16, { color: S[e.kind] || [0xffffff], speed: 6, size: 0.2, life: 0.6 }); this.ring(x, y, 0xfff6d0, 1.8); this.shake = Math.max(this.shake, 0.1); },
       hit: () => this.burst(x, y, 10, { color: [0xffe27a, 0xffffff], speed: 5, size: 0.18, life: 0.4, star: true }),
       bones: () => this.burst(x, y, 10, { color: [0xf4ead0], speed: 4, size: 0.12, life: 0.5 }),
       clang: () => { this.burst(x, y, 10, { color: [0xffffff, 0xffe27a], speed: 6, size: 0.12, life: 0.3, star: true }); this.shake = 0.06; },
-      puff: () => this.burst(x, y, 10, { color: [0xffa040, 0xfff0a0, 0x807080], speed: 3, size: 0.18, life: 0.4, grav: -2 }),
+      shoot: () => { this.burst(x, y, 5, { color: tint, speed: 3.5, size: 0.14, life: 0.25, grav: 0, up: 0, star: true }); this.ring(x, y, W.color, e.kind === 'storm' ? 1.4 : 0.8); if (e.kind === 'storm') this.shake = Math.max(this.shake, 0.06); },
+      pop: () => { this.burst(x, y, 9, { color: tint || [0xffffff], speed: 5, size: 0.16, life: 0.35, grav: 0, up: 0, star: true }); this.ring(x, y, tint?.[0] || 0xffffff, 1.1); },
+      blast: () => { this.burst(x, y, 18, { color: [0xff5a10, 0xffb030, 0xfff0a0], speed: 6, size: 0.26, life: 0.45, grav: -3, up: 0 }); this.ring(x, y, 0xffa030, 1.9); this.shake = Math.max(this.shake, 0.08); }, hop: () => this.burst(x, y - 0.2, 4, { color: [0xff8a20, 0xffe27a], speed: 2, size: 0.12, life: 0.3 }),
+      freeze: () => { this.burst(x, y, 16, { color: [0xbff4ff, 0xffffff], speed: 4, size: 0.16, life: 0.6, grav: 4, star: true }); this.ring(x, y, 0x8fe4ff, 1.8); }, shatter: () => { this.burst(x, y, 26, { color: [0xbff4ff, 0xffffff, 0x6fd0ff], speed: 8, size: 0.17, life: 0.8, grav: 18, up: 3, chunk: true }); this.ring(x, y, 0xffffff, 2.4); this.shake = 0.12; },
+      lost: () => this.burst(x, y, 16, { color: tint, speed: 6, size: 0.2, life: 0.7, grav: 10, star: true }), refill: () => { const k = e.tx + ',' + e.ty, b = this.blocks.get(k); if (!b) return; const m = this.myst.clone(); m.position.copy(b.m.position); this.dyn.remove(b.m); this.dyn.add(m); this.blocks.set(k, { m, t: 9, y: b.y, q: true }); },
+      webbed: () => { this.burst(x, y, 14, { color: [0xffffff, 0xd8c8ff], speed: 3, size: 0.14, life: 0.6, grav: 2 }); this.ring(x, y, 0xffffff, 1.3); }, erupt: () => { this.shake = Math.max(this.shake, 0.14); this.burst(x, y + 0.2, 10, { color: e.kind === 'root' ? [0x7a5234, 0x9ad04a] : [0xff7a1c, 0x4a3542], speed: 5, size: 0.17, life: 0.7, grav: 18, up: 6, chunk: true }); },
+      burst: () => { this.shake = 0.3; this.burst(x, y + 0.2, 34, { color: [0xff7a1c, 0xffd050, 0x4a3542], speed: 8, size: 0.24, life: 0.9, grav: 18, up: 7, chunk: true }); this.ring(x, y + 0.1, 0xff9a3a, 3.4, true); }, rumble: () => { this.shake = Math.max(this.shake, 0.12); }, blub: () => this.burst(x, y, 7, { color: [0xc8ffb0, 0xffffff], speed: 2, size: 0.12, life: 0.4, grav: -2 }),
+      puff: () => this.burst(x, y, 10, { color: PUFF[e.kind] || [0xffa040, 0xfff0a0, 0x807080], speed: 3, size: 0.18, life: 0.4, grav: -2 }),
       hurt: () => { this.burst(x, y, 12, { color: [0xff5a5a, 0xffffff], speed: 5, size: 0.17, life: 0.5, star: true }); this.shake = 0.28; },
       die: () => { this.shake = 0.35; if (y < 1.2) this.burst(x, 0.3, 26, { color: this.TH.hot || this.world.tile(Math.floor(x), 0) === T.LAVA ? [0xff7a20, 0xffd050] : [0x7fe0ea, 0xffffff], speed: 5, size: 0.24, life: 0.9, up: 8 }); },
       respawn: () => { this.snap(); this.ring(x, y + 0.8, 0xffe27a, 2.5); this.burst(x, y + 0.8, 18, { color: [0xffe27a, 0xffffff], star: true, grav: 0, up: 0 }); },
@@ -176,8 +197,8 @@ export class View {
       crack: () => this.burst(x, y - 0.4, 4, { color: [this.TH.brick[0], this.TH.brick[2]], speed: 2, size: 0.1, life: 0.5, up: 0, chunk: true }),
       crumble: () => this.burst(x, y, 7, { color: [this.TH.brick[0], this.TH.brick[2]], speed: 3, size: 0.14, life: 0.7, grav: 20, chunk: true }),
       regrow: () => { const b = this.crumbs.get(e.tx + ',' + e.ty); if (b) { b.m.position.set(e.tx + 0.5, b.y, 0); b.s = 0; } this.burst(x, y + 0.4, 4, { color: [0xffffff], speed: 1.5, size: 0.1, life: 0.4, grav: 0, up: 0, star: true }); },
-      bosshit: () => { this.ring(x, y, 0xffffff, 3.5); this.burst(x, y, 24, { color: [0xffe27a, 0xffffff, 0x159a8c], speed: 8, size: 0.24, life: 0.6, star: true }); this.shake = 0.3; },
-      roar: () => { this.shake = 0.4; this.ring(x, y + 2.8, 0xffb060, 6); }, slam: () => { this.shake = 0.4; this.burst(x, y + 0.1, 26, { color: [this.TH.cap, this.TH.brick[0]], speed: 6, size: 0.3, life: 0.6, grav: 2, up: 1 }); this.ring(x, y + 0.1, 0xffe0c0, 4.5, true); },
+      bosshit: () => { this.ring(x, y, 0xffffff, e.light ? 1.8 : 3.5); this.burst(x, y, e.light ? 8 : 24, { color: [0xffe27a, 0xffffff], speed: 8, size: e.light ? 0.17 : 0.24, life: 0.6, star: true }); this.shake = Math.max(this.shake, e.light ? 0.1 : 0.3); },
+      roar: () => { this.shake = 0.4; this.ring(x, y + 2, 0xffb060, 6); }, slam: () => { this.shake = 0.4; this.burst(x, y + 0.1, 26, { color: [this.TH.cap, this.TH.brick[0]], speed: 6, size: 0.3, life: 0.6, grav: 2, up: 1 }); this.ring(x, y + 0.1, 0xffe0c0, 4.5, true); },
       bossdead: () => { this.shake = 0.7; for (let i = 0; i < 3; i++) this.ring(x, y + i * 0.6, [0xffffff, 0xffe27a, 0x7fe8d8][i], 4 + i * 2); this.burst(x, y, 70, { color: [0xffe27a, 0xffffff, 0xff9ae0, 0x7fe8d8], speed: 11, size: 0.3, life: 1.5, grav: 6, star: true }); },
       win: () => { this.ring(x, y + 1.6, 0xffffff, 4); this.burst(x, y + 1.6, 60, { color: [0xffe27a, 0xff9ae0, 0x8fd8ff, 0xffffff], speed: 9, size: 0.24, life: 1.5, grav: 5, star: true }); },
     })[e.type]?.();

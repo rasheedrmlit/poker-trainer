@@ -10,11 +10,11 @@ const FIXED = new Set(['contents', 'jets', 'winds', 'ice']);
 const deep = (v) => (v === null || typeof v !== 'object' ? v : Array.isArray(v) ? v.map(deep) : Object.fromEntries(Object.entries(v).map(([k, q]) => [k, deep(q)])));
 const clone = (w) => { const c = Object.create(World.prototype); for (const k of Object.keys(w)) c[k] = k === 'grid' ? w.grid.slice() : k === 'events' ? [] : FIXED.has(k) ? w[k] : deep(w[k]); return c; };
 const MOVES = [
-  { right: 1 }, { right: 1, jump: 1 }, { right: 1, attack: 1 }, {}, { left: 1 }, { jump: 1 }, { left: 1, jump: 1 },
+  { right: 1 }, { right: 1, jump: 1 }, { right: 1, attack: 1 }, {}, { left: 1 }, { jump: 1 }, { left: 1, jump: 1 }, { left: 1, attack: 1 },
 ];
 const HOLD = 24; // steps per decision: 0.2s
 
-function play(level, { beam = 60, maxT = 150 } = {}) {
+function play(level, { beam = 60, maxT = 220 } = {}) {
   let set = [Object.assign(new World({ ...level, coins: [] }), { safeX: 0 })], far = 0;
   for (let t = 0; t < maxT; t += HOLD * STEP) {
     const next = new Map();
@@ -25,7 +25,7 @@ function play(level, { beam = 60, maxT = 150 } = {}) {
       if (c.state !== 'play') continue;
       if (c.p.ground) c.safeX = c.p.x; // progress counts once you have landed
       const boss = c.enemies.find((e) => ENEMY[e.type].boss && !e.dead);
-      let s = boss ? 1000 - boss.hp * 40 - Math.abs(boss.x - c.p.x) : c.goal.open && c.arena ? 2000 - Math.abs(c.goal.x - c.p.x) : c.safeX + 0.15 * (c.p.x - c.safeX);
+      let s = boss ? 1000 - boss.hp * 20 - Math.abs(boss.x - c.p.x) : c.goal.open && c.arena ? 2000 - Math.abs(c.goal.x - c.p.x) : c.safeX + 0.15 * (c.p.x - c.safeX);
       s += c.p.hearts * 3 + (c.p.ground ? 0.3 : 0);
       far = Math.max(far, c.p.x);
       const key = [Math.round(c.p.x * 2), Math.round(c.p.y * 2), Math.sign(Math.round(c.p.vy)), c.p.ride, Object.keys(c.crumbs).length, boss?.hp].join();

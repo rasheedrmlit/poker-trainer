@@ -1,12 +1,7 @@
 // The creatures, sculpted the same way as the hero. All face +z.
 import { ell, limb, box, ring, tube, U, cut, both, grow, mir, at, warp, poly, slab, above, below, smooth, onto } from './sdf.mjs';
 import { Model } from './build.mjs';
-const LR = (n, p, t, r = 0, par) => [['L', 1], ['R', -1]].map(([s, k]) => ({ n: n + s, p: [p[0] * k, p[1], p[2]], t: [t[0] * k, t[1], t[2]], r: r * k, par: par[1] ? par[0] + s : par[0] }));
-// Shoulder at S, arm hanging in its own space and rotated out by A for sculpting.
-const armKit = (S, A, u, f) => { const q = (l) => [S[0] + Math.sin(A) * l, S[1] - Math.cos(A) * l, S[2]]; return { arm: (g) => mir(at(g, S, A)), one: (g, k) => at(k < 0 ? (x, y, z) => g(-x, y, z) : g, [S[0] * k, S[1], S[2]], A * k), bones: [...LR('arm', S, q(u), A, ['chest']), ...LR('fore', q(u), q(u + f), 0, ['arm', 1]), ...LR('hand', q(u + f), q(u + f + 0.08), 0, ['fore', 1])] }; };
-const legs = (x, y0, y1, z = 0, sp = 0) => [...LR('leg', [x, y0, 0], [x + sp, y1, z], 0, ['hips']), ...LR('shin', [x + sp, y1, z], [x + sp, 0.09, 0], 0, ['leg', 1]), ...LR('foot', [x + sp, 0.08, 0], [x + sp, 0.03, 0.12], 0, ['shin', 1])];
-const claws = (m, list, color, bones, o = {}) => list.forEach((p) => m.hair(p, color, bones, { auto: 1, kind: 'gloss', sides: 7, n: 3, ...o }));
-const mirror = (l) => l.flatMap((p) => [p, p.map(([x, ...q]) => [-x, ...q])]);
+import { LR, armKit, legs, claws, mirror } from './rig.mjs';
 
 export function slime() {
   const m = new Model('slime', [{ n: 'hips', p: [0, 0, 0], t: [0, 0.2, 0] }, { n: 'mid', p: [0, 0.3, 0], t: [0, 0.45, 0], par: 'hips' }, { n: 'tip', p: [0, 0.62, 0], t: [0.0, 0.85, -0.1], par: 'mid' }], [[-0.75, -0.03, -0.75], [0.75, 1.1, 0.75]]);

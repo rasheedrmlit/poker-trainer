@@ -1,4 +1,5 @@
-import { World, STEP, ENEMY } from './sim.js';
+import { World, STEP, ENEMY, WEAPON } from './sim.js';
+import { loadBosses } from './bosses.js';
 import { LEVELS } from './levels.js';
 import { View } from './view.js';
 import * as snd from './audio.js';
@@ -38,8 +39,8 @@ function toTitle() {
   const n = nextUp(); $('play').textContent = n < 0 ? 'Play again' : pieces() ? 'Continue' : 'Play';
 }
 function start(i, fresh = true) {
-  if (fresh) lives = 3; chapter = i; const c = chapters[i], comet = !fresh && world?.p.comet; world = new World(c, { lives, comet }); view.stage(false); view.load(world, c.theme); snd.setSong(c.theme); hud = '';
-  $('card-n').textContent = 'Chapter ' + NUM[i]; $('card-t').textContent = c.name; $('card-s').textContent = c.intro; const k = $('card'); k.classList.remove('go'); void k.offsetWidth; k.classList.add('go'); $('boss').hidden = true; acc = 0; setMode('play');
+  if (fresh) lives = 3; chapter = i; const c = chapters[i], power = fresh ? null : world?.p.power; world = new World(c, { lives, power }); view.stage(false); view.load(world, c.theme); snd.setSong(c.theme); hud = '';
+  $('card-n').textContent = 'Chapter ' + NUM[i]; $('card-t').textContent = c.name; $('card-s').textContent = c.intro; const k = $('card'); k.classList.remove('go'); void k.offsetWidth; k.classList.add('go'); $('tip').classList.remove('go'); $('boss').hidden = true; acc = 0; setMode('play');
 }
 function finish() {
   const k = key(chapter), had = pieces(); save.pages[k] = Math.max(save.pages[k] || 0, world.pageCount); save.best[k] = Math.min(save.best[k] || 1e9, world.time); store(); lives = world.lives;
@@ -48,17 +49,19 @@ function finish() {
   $('res-s').textContent = end && !left ? 'Malik closes the cover, sets it back on Grandma Rose’s shelf, and leaves the lamp on. Just in case.' : (left ? `${isNew ? 'Malik picks up a piece of the seal. ' : ''}${left} more to find.` : 'The seal is holding.') + (miss ? ` ${miss} missing ${miss === 1 ? 'page is' : 'pages are'} still out there.` : ' Every missing page is back.');
   $('res-pages').textContent = `${world.pageCount} of 3`; $('res-stars').textContent = `${world.coinCount}`; $('res-kills').textContent = `${world.kills}`; $('res-time').textContent = time(world.time); $('next').textContent = end ? 'Back to the start' : 'Next chapter'; setMode('result');
 }
+// A short line the first time each power turns up in a visit.
+const told = new Set(); function tell(kind) { const W = WEAPON[kind]; if (!W || told.has(kind)) return; told.add(kind); $('tip-n').textContent = W.name; $('tip-s').textContent = W.tip + (told.size === 1 ? '. Hold the button to keep firing.' : '.'); const k = $('tip'); k.dataset.kind = kind; k.classList.remove('go'); void k.offsetWidth; k.classList.add('go'); }
 const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C3 14.500 2 10.500 2 7.800 2 4.800 4.300 3 6.800 3 9 3 11 4.200 12 6.200 13 4.200 15 3 17.200 3 19.700 3 22 4.800 22 7.800 22 10.500 21 14.500 12 21Z"/></svg>';
 function drawHud() {
-  const p = world.p, boss = world.enemies.find((e) => ENEMY[e.type].boss && !e.dead), k = [p.hearts, p.comet, world.lives, world.coinCount, world.pages.map((q) => +q.got).join(''), boss?.hp].join(); if (k === hud) return; hud = k;
-  $('hearts').innerHTML = [0, 1, 2].map((i) => `<i class="${i < p.hearts ? 'full' : ''}">${HEART}</i>`).join(''); $('hearts').setAttribute('aria-label', `${p.hearts} hearts`); $('comet').hidden = !p.comet;
+  const p = world.p, boss = world.enemies.find((e) => ENEMY[e.type].boss && !e.dead), k = [p.hearts, p.power, world.lives, world.coinCount, world.pages.map((q) => +q.got).join(''), boss?.hp].join(); if (k === hud) return; hud = k;
+  $('hearts').innerHTML = [0, 1, 2].map((i) => `<i class="${i < p.hearts ? 'full' : ''}">${HEART}</i>`).join(''); $('hearts').setAttribute('aria-label', `${p.hearts} hearts`); const W = WEAPON[p.power]; $('power').hidden = !W; if (W) { $('power').dataset.kind = p.power; $('power-name').textContent = W.name; }
   $('lives').textContent = world.lives; $('stars').textContent = world.coinCount; world.pages.forEach((q, i) => $('pages').children[i].classList.toggle('got', q.got)); $('boss').hidden = !boss; if (boss) { $('boss-name').textContent = ENEMY[boss.type].name; $('boss-hp').style.width = boss.hp / ENEMY[boss.type].hp * 100 + '%'; }
 }
 function onEvents() {
   for (const e of world.events) {
-    view.on(e); snd.play(e.type);
-    if (e.type === 'boss') snd.setSong('boss'); if (e.type === 'bossdead') { snd.setSong(key(chapter)); freeze = 0.25; } if (e.type === 'respawn') snd.setSong(chapters[chapter].theme);
-    if (e.type === 'kill' || e.type === 'stomp') freeze = Math.max(freeze, 0.045); if (e.type === 'bosshit' || e.type === 'hurt') freeze = 0.09;
+    view.on(e); snd.play(e.type, e); if (e.type === 'power') tell(e.kind);
+    if (e.type === 'boss') { snd.setSong(chapter < 4 ? 'duel' : 'boss'); $('boss-hp').style.width = '100%'; } if (e.type === 'bossdead') { snd.setSong(key(chapter)); freeze = 0.25; } if (e.type === 'respawn') snd.setSong(chapters[chapter].theme);
+    if (e.type === 'kill' || e.type === 'stomp') freeze = Math.max(freeze, 0.045); if (e.type === 'bosshit') freeze = Math.max(freeze, e.light ? 0.02 : 0.09); if (e.type === 'hurt') freeze = 0.09;
     if (e.type === 'win') resultAt = 2.3; if (e.type === 'over') setMode('over');
   }
   world.events.length = 0;
@@ -70,7 +73,7 @@ function loop(now) {
     if (freeze > 0) freeze -= dt; else { acc += dt; let i = null; while (acc >= STEP) { i = i ? { ...i, jumpPressed: false, attackPressed: false } : input.read(); world.step(i); acc -= STEP; if (world.events.length) { onEvents(); if (mode !== 'play' || freeze > 0) { acc = 0; break; } } } }
     drawHud(); if (world.state === 'won' && world.stateT > resultAt) finish();
   } else if (mode === 'result') { world.step({}); world.events.length = 0; }
-  view.frame(freeze > 0 ? dt * 0.15 : dt, clock);
+  view.frame(freeze > 0 ? dt * 0.15 : dt, clock); pointer();
 }
 function menu(what) {
   if (what === 'mute') { save.muted = !save.muted; store(); showMute(); } if (what === 'pause') { if (mode === 'play') setMode('pause'); else if (mode === 'pause') setMode('play'); }
@@ -87,4 +90,6 @@ click('play', () => start(Math.max(0, nextUp()))); click('pick', toChapters); cl
 click('pause', () => menu('pause')); click('resume', () => setMode('play')); click('restart', () => start(chapter)); click('quit', toTitle); click('next', () => (chapter + 1 < LEVELS.length ? start(chapter + 1, false) : toTitle())); click('again', () => start(chapter)); click('retry', () => start(chapter)); click('leave', toTitle);
 document.querySelectorAll('.mute').forEach((b) => b.addEventListener('click', () => menu('mute')));
 showMute(); toTitle(); $('loading').remove(); requestAnimationFrame((t) => { last = t; loop(t); });
-window.storybook = { get world() { return world; }, view, start, get mode() { return mode; }, drawHud };
+// In portrait a boss can wander past the edge; an arrow says which way.
+let offWas = 0; const pointer = () => { const o = mode === 'play' ? view.off || 0 : 0; if (o !== offWas) { offWas = o; $('off').hidden = !o; $('off').dataset.side = o; } };
+window.storybook = { ready: loadBosses(), get world() { return world; }, view, start, get mode() { return mode; }, drawHud };

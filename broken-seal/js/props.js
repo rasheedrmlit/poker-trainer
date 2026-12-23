@@ -55,10 +55,24 @@ export function makePage() {
   return { root, update(t) { g.rotation.y = Math.sin(t * 1.6) * 0.75; g.rotation.z = Math.sin(t * 1.1) * 0.08; g.position.y = Math.sin(t * 2.2) * 0.09; h.material.opacity = 0.45 + Math.sin(t * 3) * 0.12; } };
 }
 
+// One sign per power-up, used for the pickup, the shot and the mark beside Malik.
+const boltGeo = () => { const s = new THREE.Shape(); [[0.1, 0.5], [-0.24, -0.04], [-0.02, -0.04], [-0.12, -0.5], [0.25, 0.1], [0.03, 0.1], [0.22, 0.5]].forEach(([x, y], i) => s[i ? 'lineTo' : 'moveTo'](x, y)); s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2 }); g.translate(0, 0, -0.05); return g; };
+const arcGeo = (R, d, bend) => { const s = new THREE.Shape(); s.absarc(0, 0, R, PI * 0.5, PI * 1.5, false); s.absarc(R * bend, 0, Math.hypot(R, R * bend), PI + Math.atan2(1, bend), PI - Math.atan2(1, bend), true); const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.03, bevelSegments: 2, curveSegments: 22 }); g.translate(R * 0.4, 0, -d / 2); return g; };
+const SIGN = {
+  comet: (k) => [[starGeo(0.4 * k, 0.2 * k, 0.12), 0xff8a1f], [starGeo(0.23 * k, 0.115 * k, 0.17), 0xfff0a0]],
+  ember: (k) => [[sph(0.27 * k, 16, 12), 0xff4a12, [0, -0.1 * k, 0]], [cone(0.25 * k, 0.56 * k, 12), 0xff4a12, [0, 0.2 * k, 0]], [cone(0.13 * k, 0.4 * k, 10), 0xff7a1a, [0.21 * k, 0.1 * k, 0], [0, 0, -0.35]], [cone(0.12 * k, 0.34 * k, 10), 0xff7a1a, [-0.2 * k, 0.06 * k, 0], [0, 0, 0.4]], [sph(0.17 * k, 14, 10), 0xffe87a, [0, -0.13 * k, 0.15 * k]], [cone(0.12 * k, 0.28 * k, 10), 0xffe87a, [0, 0.06 * k, 0.15 * k]]],
+  frost: (k) => [...[0, 1, 2].flatMap((i) => { const a = i * PI / 3; return [[box(0.09 * k, 0.94 * k, 0.09 * k, 0.03, 1), 0x9fecff, [0, 0, 0], [0, 0, a]], ...[-1, 1].flatMap((s) => [-1, 1].map((q) => [box(0.065 * k, 0.24 * k, 0.07 * k, 0.02, 1), 0xe8fcff, [-Math.sin(a) * s * 0.3 * k + Math.cos(a) * q * 0.08 * k, Math.cos(a) * s * 0.3 * k + Math.sin(a) * q * 0.08 * k, 0.01], [0, 0, a - q * s * 0.9]]))]; }), [cyl(0.13 * k, 0.13 * k, 0.12, 6), 0x3fc0ff, [0, 0, 0.02], [PI / 2, 0, 0]]],
+  storm: (k) => [[boltGeo(), 0xa06cff, [0, 0, 0], [0, 0, 0], k], [boltGeo(), 0xfff6c8, [0, 0, 0.07], [0, 0, 0], k * 0.62]],
+  gale: (k) => [0, 1, 2].map((i) => { const a = i * 2.094; return [arcGeo(0.27 * k, 0.07, 0.75), [0x2fd089, 0x7df0b6, 0xd6ffe6][i], [Math.cos(a) * 0.17 * k, Math.sin(a) * 0.17 * k, 0], [0, 0, a - PI / 2]]; }),
+  moon: (k) => [[arcGeo(0.42 * k, 0.12, 0.62), 0xdfe8ff], [starGeo(0.12 * k, 0.055 * k, 0.05), 0xffe27a, [0.2 * k, 0.06 * k, 0.03]]],
+};
+const TINT = { comet: 0xff9030, ember: 0xff4a10, frost: 0x50c8ff, storm: 0x9a5cff, gale: 0x40e890, moon: 0x9fb4ff };
+export const makeSign = (kind, k = 1) => mesh(SIGN[kind](k), glow, false);
 export function makeItem(kind) {
-  const m = kind === 'heart' ? mesh([[heartGeo(0.62), 0xff3b5c]], shiny) : mesh([[starGeo(0.3, 0.15, 0.1), 0xff7a1f], [starGeo(0.17, 0.085, 0.14), 0xfff0a0]], glow);
-  const h = halo(kind === 'heart' ? 0xff6a80 : 0xff9030, 2, 0.6), root = joint([0, 0, 0], joint([0, 0.45, 0], m), h); h.position.set(0, 0.45, -0.2);
-  return { root, update(t) { m.rotation.y = Math.sin(t * 2.5) * 0.7; if (kind !== 'heart') m.rotation.z = t * 2; const k = 1 + Math.sin(t * 7) * 0.06; m.scale.setScalar(k); } };
+  if (kind === 'heart') { const m = mesh([[heartGeo(0.62), 0xff3b5c]], shiny), h = halo(0xff6a80, 2, 0.6); h.position.set(0, 0.45, -0.2); return { root: joint([0, 0, 0], joint([0, 0.45, 0], m), h), update(t) { m.rotation.y = Math.sin(t * 2.5) * 0.7; m.scale.setScalar(1 + Math.sin(t * 7) * 0.06); } }; }
+  // the sign floats inside a brass yo-yo rim, so weapons read as something for the yo-yo
+  const m = makeSign(kind, 0.86), rim = mesh([[tor(0.56, 0.055, 6.2832, 44), 0xf2b63a], [tor(0.56, 0.055, 6.2832, 44), 0xf2b63a, [0, 0, -0.14]], ...[0, 1, 2, 3].map((i) => [sph(0.075, 10, 8), 0xfff0b8, [Math.cos(i * PI / 2 + 0.78) * 0.56, Math.sin(i * PI / 2 + 0.78) * 0.56, 0]])], shiny), disc = new THREE.Mesh(new THREE.CircleGeometry(0.54, 36), new THREE.MeshBasicMaterial({ color: 0x1c1430, transparent: true, opacity: 0.72 })), h = halo(TINT[kind], 2.8, 0.75); disc.position.z = -0.12; h.position.z = -0.3;
+  const body = joint([0, 0.55, 0], disc, h, rim, m); return { root: joint([0, 0, 0], body), update(t) { rim.rotation.z = t * 1.2; m.rotation.y = Math.sin(t * 2.4) * 0.5; m.scale.setScalar(1 + Math.sin(t * 6) * 0.07); body.position.y = 0.55 + Math.sin(t * 2.6) * 0.05; h.material.opacity = 0.65 + Math.sin(t * 5) * 0.15; } };
 }
 
 // A stone that gives way: cracks show, it shakes, then it drops.
@@ -88,10 +102,37 @@ export function makeJet(h) {
   let k = 0; return { root, update(s, t, dt) { const to = s === 2 ? 1 : s === 1 ? 0.1 : 0; k += (to - k) * (1 - Math.exp(-dt * (to > k ? 22 : 14))); f.visible = k > 0.03; mat.uniforms.t.value = t; mat.uniforms.k.value = k; hl.material.opacity = Math.min(0.7, k * 0.6 + (s === 1 ? 0.25 + Math.sin(t * 40) * 0.1 : 0)); hl.position.y = 0.4 + k * h * 0.4; ember.visible = s > 0; } };
 }
 
+const WAVE = { crypt: [0xff4a6a, 0xffe0e8], marsh: [0x7fd06a, 0xe8ffd0], caves: [0xa07aff, 0xe8dcff], ruins: [0xf0b84a, 0xfff2c8] };
+const leafy = (c, tip) => [[cone(0.17, 0.8, 5), c, [0.26, 0, 0], [0, 0, -PI / 2], [1, 1, 0.35]], [cone(0.17, 0.62, 5), tip, [-0.22, 0, 0], [0, 0, PI / 2], [1, 1, 0.35]], [cyl(0.018, 0.018, 1.0, 6), 0xfff4d8, [0, 0, 0.03], [0, 0, PI / 2]]];
+// update(shot, t) turns each one the way it flies.
 export function makeShot(kind, theme) {
-  if (kind === 'wave') { const [a, b] = theme === 'crypt' ? [0xff4a6a, 0xffe0e8] : [0xff9a3a, 0xfff0c8], root = joint([0, 0, 0], mesh([[tor(0.62, 0.13, PI * 0.86, 26), a, [-0.42, 0, 0], [0, 0, -PI * 0.43], [0.9, 1, 1]], [tor(0.64, 0.065, PI * 0.72, 26), b, [-0.42, 0, 0.09], [0, 0, -PI * 0.36], [0.9, 1, 1]]], glow, false), halo(a, 2.4, 0.7)); return { root }; }
-  const f = kind === 'fire', root = joint([0, 0, 0], mesh([[sph(f ? 0.24 : 0.17, 14, 10), f ? 0xfff0a0 : 0xffffff], [sph(f ? 0.31 : 0.0001, 14, 10), 0xff6a18, [0, 0, -0.3]]], glow, false), halo(f ? 0xff5a10 : 0xffb030, f ? 1.9 : 1.6, 0.95));
-  return { root };
+  const aim = (g, s) => { g.rotation.z = Math.atan2(s.vy, s.vx); }, wrap = (m, h, update) => ({ root: joint([0, 0, 0], ...(h ? [m, h] : [m])), update });
+  if (kind === 'wave') { const [a, b] = WAVE[theme] || [0xff9a3a, 0xfff0c8], m = mesh([[tor(0.62, 0.13, PI * 0.86, 26), a, [-0.42, 0, 0], [0, 0, -PI * 0.43], [0.9, 1, 1]], [tor(0.64, 0.065, PI * 0.72, 26), b, [-0.42, 0, 0.09], [0, 0, -PI * 0.36], [0.9, 1, 1]]], glow, false); return wrap(m, halo(a, 2.4, 0.7), (s) => { m.scale.x = Math.sign(s.vx); }); }
+  if (kind === 'comet') { const m = makeSign('comet', 0.85), tail = mesh([[cone(0.2, 1.3, 10), 0xffb030, [-0.75, 0, -0.05], [0, 0, PI / 2], [1, 1, 0.4]], [cone(0.1, 0.9, 10), 0xfff0a0, [-0.55, 0, 0.0], [0, 0, PI / 2], [1, 1, 0.4]]], glow, false), g = joint([0, 0, 0], tail); return { root: joint([0, 0, 0], g, m, halo(0xffa030, 2, 0.9)), update(s, t) { aim(g, s); m.rotation.z = t * 14; } }; }
+  if (kind === 'ember') { const m = mesh([[sph(0.27, 16, 12), 0xff5a14], [sph(0.18, 14, 10), 0xfff0a0, [0.06, 0, 0.16]], [cone(0.22, 0.75, 10), 0xff5a14, [-0.36, 0, 0], [0, 0, PI / 2]], [cone(0.1, 0.45, 8), 0xffb030, [-0.3, 0.16, 0.05], [0, 0, PI / 2 - 0.3]], [cone(0.1, 0.4, 8), 0xffb030, [-0.28, -0.16, 0.05], [0, 0, PI / 2 + 0.3]]], glow, false), g = joint([0, 0, 0], m); return wrap(g, halo(0xff5a10, 2.2, 0.95), (s, t) => { aim(g, s); m.scale.y = 1 + Math.sin(t * 40) * 0.12; }); }
+  if (kind === 'frost') { const m = mesh([[cone(0.17, 0.62, 6), 0xbff4ff, [0.24, 0, 0], [0, 0, -PI / 2]], [cone(0.17, 0.42, 6), 0x6fd8ff, [-0.27, 0, 0], [0, 0, PI / 2]], ...[-1, 1].map((q) => [cone(0.09, 0.42, 6), 0xe8fcff, [-0.12, q * 0.2, 0.03], [0, 0, -PI / 2 + q * 0.5]])], glow, false), g = joint([0, 0, 0], m); return wrap(g, halo(0x50c8ff, 1.9, 0.85), (s, t) => { aim(g, s); m.rotation.x = t * 12; }); }
+  if (kind === 'storm') { const zig = (y, q, c, w) => [...Array(7)].map((_, i) => { const x0 = 0.55 - i * 0.36, y0 = (i % 2 ? 1 : -1) * y; return [box(0.44, w, 0.08, 0.02, 1), c, [x0 - 0.18, 0, q], [0, 0, Math.atan2(2 * y0, 0.36)]]; }), m = mesh([...zig(0.12, 0, 0xa06cff, 0.17), ...zig(0.12, 0.05, 0xfff8d8, 0.07), [cone(0.2, 0.5, 6), 0xfff8d8, [0.78, 0, 0.03], [0, 0, -PI / 2]]], glow, false), g = joint([0, 0, 0], m); return wrap(g, halo(0x9a5cff, 3, 0.95), (s, t) => { aim(g, s); m.scale.y = Math.sin(t * 60) > 0 ? 1.15 : -1.15; }); }
+  if (kind === 'gale') { const m = mesh([[arcGeo(0.5, 0.05, 0.9), 0x4fe89a, [0, 0, 0], [0, 0, PI]], [arcGeo(0.4, 0.07, 1.3), 0xe4fff0, [0.1, 0, 0], [0, 0, PI]]], glow, false), g = joint([0, 0, 0], m); return wrap(g, halo(0x40e890, 1.8, 0.6), (s, t) => { aim(g, s); m.rotation.x = Math.sin(t * 22) * 0.7; }); }
+  if (kind === 'moon') { const m = makeSign('moon', 0.78); return wrap(m, halo(0x9fb4ff, 2.3, 0.95), (s, t) => { m.rotation.z = t * 7; }); }
+  if (kind === 'acorn') { const m = mesh([[sph(0.3, 18, 14), 0xc98a3a, [0, -0.06, 0], [0, 0, 0], [1, 1.2, 1]], [dome(0.34, PI * 0.5), 0x6e4a2a, [0, 0.08, 0], [0, 0, 0], [1, 0.75, 1]], [cap(0.045, 0.16, 8), 0x6e4a2a, [0, 0.38, 0]], [cone(0.07, 0.16, 8), 0x6e4a2a, [0, -0.44, 0], [PI, 0, 0]]]); return wrap(m, null, (s, t) => { m.rotation.z = -Math.sign(s.vx) * t * 8; }); }
+  if (kind === 'bubble') { const b = new THREE.Mesh(sph(0.46, 26, 18), new THREE.MeshStandardMaterial({ color: 0x9ff08a, transparent: true, opacity: 0.42, roughness: 0.05, emissive: 0x3f8a3a, emissiveIntensity: 0.5, depthWrite: false })), m = joint([0, 0, 0], b, mesh([[sph(0.09, 10, 8), 0xffffff, [-0.17, 0.2, 0.33]], [sph(0.045, 8, 6), 0xffffff, [-0.02, 0.28, 0.34]], [tor(0.45, 0.022, 6.2832, 40), 0xdcffc8]], glow, false)); return wrap(m, null, (s, t) => { m.scale.set(1 + Math.sin(t * 6 + s.id) * 0.07, 1 - Math.sin(t * 6 + s.id) * 0.07, 1); }); }
+  if (kind === 'web') { const l = []; for (let i = 0; i < 8; i++) l.push([cyl(0.016, 0.016, 0.9, 5), 0xffffff, [0, 0, 0], [0, 0, i * PI / 8]]); for (const r of [0.16, 0.29, 0.42]) l.push([tor(r, 0.017, 6.2832, 8), 0xe9e2ff]); const m = mesh(l, glow, false); return wrap(m, halo(0xc8b0ff, 1.4, 0.45), (s, t) => { m.rotation.z = t * 5; }); }
+  if (kind === 'feather') { const m = mesh(leafy(0x5f9ad8, 0x2f5a9c)), g = joint([0, 0, 0], m); return wrap(g, halo(0x9fd0ff, 1.1, 0.4), (s, t) => { aim(g, s); m.rotation.x = Math.sin(t * 18) * 0.5; }); }
+  if (kind === 'snow') { const m = mesh([[sph(0.47, 18, 14), 0xf4f9ff], ...[0, 1, 2, 3, 4].map((i) => [sph(0.17, 10, 8), 0xdfeaf8, [Math.cos(i * 1.3) * 0.36, Math.sin(i * 2.1) * 0.34, 0.22]])]); return wrap(m, null, (s, t) => { m.rotation.z = -Math.sign(s.vx) * t * 7; }); }
+  if (kind === 'icicle') { const m = mesh([[cone(0.27, 1.5, 7), 0xbfeeff, [0, 0.35, 0], [PI, 0, 0]], [cone(0.13, 0.9, 7), 0xeafbff, [0.18, 0.62, 0.05], [PI, 0, 0]], [cone(0.12, 0.7, 7), 0xeafbff, [-0.2, 0.72, 0.03], [PI, 0, 0]]], shiny); return wrap(m, halo(0x8fdcff, 1.5, 0.35), (s, t) => { m.position.x = s.wait > 0 ? Math.sin(t * 60) * 0.05 : 0; }); }
+  const m = mesh([[sph(0.24, 14, 10), 0xfff0a0], [sph(0.31, 14, 10), 0xff6a18, [0, 0, -0.3]]], glow, false); return wrap(m, halo(0xff5a10, 1.9, 0.95));
+}
+// Trouble under the floor: a glowing crack first, then whatever comes up through it.
+export function makeHazard(kind, w, h) {
+  const root = kind === 'root', c = root ? 0xffd04a : 0xff7a1c, seam = mesh([[box(w * 2.1, 0.03, 0.1, 0.01, 1), c, [0, 0.03, 0.2], [0, 0.35, 0]], [box(w * 1.6, 0.03, 0.09, 0.01, 1), c, [0.1, 0.03, 0.55], [0, -0.5, 0]], [box(w * 1.7, 0.03, 0.09, 0.01, 1), c, [-0.08, 0.03, -0.25], [0, -0.3, 0]]], glow, false), hl = halo(c, w * 6, 0); hl.position.set(0, 0.25, 0.4);
+  const up = root ? mesh([[0, 0, 1, 0], [-0.24, 0.12, 0.66, 0.28], [0.25, 0.1, 0.74, -0.25], [0.05, -0.25, 0.5, -0.1]].flatMap(([x, z, k, r]) => [[cone(0.17, h * k, 9), 0x7a5234, [x, h * k / 2, z], [0, 0, r]], [cone(0.07, 0.3 * k, 6), 0x9ad04a, [x + 0.14 * k - r * h * k * 0.5, h * k * 0.45, z + 0.06], [0, 0, -1]]])) : mesh([[cone(w, h, 9), 0xff6a18, [0, h / 2, 0]], [cone(w * 0.55, h * 0.75, 9), 0xfff0a0, [0, h * 0.36, 0.25]]], glow, false);
+  const chips = mesh([-0.8, -0.45, 0.4, 0.75, 0.05].map((x, i) => [box(0.2, 0.16, 0.2, 0.04, 1), root ? 0x5a3a28 : 0x3a2c38, [x * w * 1.4, 0.05, 0.3 - (i % 2) * 0.5], [i, i * 2, i]]));
+  return { root: joint([0, 0, 0], seam, hl, up, chips), update(s, t) { const k = Math.min(1, s.t / s.warn), out = s.t - s.warn, r = out < 0 ? 0 : Math.min(1, out / 0.09) * Math.min(1, Math.max(0, (s.warn + s.hold + 0.3 - s.t) / 0.25)); seam.scale.setScalar(0.3 + k * 0.7); seam.position.x = Math.sin(t * 55) * 0.03 * k; hl.material.opacity = (out < 0 ? k * 0.75 : r * 0.8) * (0.8 + Math.sin(t * 30) * 0.2); up.visible = r > 0.01; up.scale.set(1, Math.max(0.01, r), 1); chips.position.y = out < 0 ? Math.abs(Math.sin(t * 28)) * 0.09 * k : 0.05; } };
+}
+// A block of ice around a frozen creature.
+export function makeIce(w, h) {
+  const g = new THREE.BoxGeometry(w * 2 + 0.45, h + 0.3, w * 2 + 0.35, 2, 2, 2), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const k = Math.sin(P.getX(i) * 9 + P.getY(i) * 7 + P.getZ(i) * 5) * 0.07; P.setXYZ(i, P.getX(i) + k, P.getY(i) + k * 0.6, P.getZ(i) - k); } const f = g.toNonIndexed(); f.computeVertexNormals(); g.dispose();
+  const m = new THREE.Mesh(f, new THREE.MeshStandardMaterial({ color: 0x9fe4ff, transparent: true, opacity: 0.36, roughness: 0.08, emissive: 0x2f9ad8, emissiveIntensity: 0.3, depthWrite: false })); m.position.y = h / 2; m.renderOrder = 5; const hl = halo(0x7fdcff, h * 2.2, 0.35); hl.position.y = h / 2; return joint([0, 0, 0], m, hl);
 }
 
 export function makeLantern() {

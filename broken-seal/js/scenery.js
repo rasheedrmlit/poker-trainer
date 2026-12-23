@@ -1,5 +1,6 @@
 // Turns a level grid into land, sky and distance for each chapter. The seven middle chapters are dressed in places.js.
 import * as THREE from 'three';
+import { buildDen, denSpace } from './dens.js';
 import { T } from './sim.js';
 import { sph, dome, box, cap, cone, cyl, tor, ico, merge, mesh, joint, rng, halo, clay, shiny, glow, addRim, cel } from './kit.js';
 import { makeBook } from './props.js';
@@ -178,7 +179,8 @@ export function buildScenery(world, theme) {
     g.add(slab(x, e, -7, 0.58, Z0, Z1, land)); const m = seaMat(0xb03008, 0xffc040, true), q = new THREE.Mesh(new THREE.PlaneGeometry(e - x, 12, 24, 10).rotateX(-PI / 2), m); q.position.set((x + e) / 2, 0.74, -4.2); g.add(q); const gl = halo(0xff6a20, e - x + 6, 0.35); gl.position.set((x + e) / 2, 0.8, -3); gl.scale.y = 6; g.add(gl); live.push((t) => { m.uniforms.t.value = t; }); x = e; }
 
   // --- decoration on the strip, behind the path
-  const deco = (every, zmin, zmax, prob = 1) => { const a = []; for (let x = 1; x < W - 1; x += every * (0.6 + r() * 0.8)) { const i = Math.floor(x); if (tops[i] && tops[i] === tops[i - 1] && tops[i] === tops[i + 1] && r() < prob && tile(i, tops[i]) === T.AIR) a.push([x, tops[i] - 0.02, zmin + r() * (zmax - zmin), r() * 6, 0.8 + r() * 0.5]); } return a; };
+  const taken = denSpace(world, theme);
+  const deco = (every, zmin, zmax, prob = 1) => { const a = []; for (let x = 1; x < W - 1; x += every * (0.6 + r() * 0.8)) { const i = Math.floor(x); if (tops[i] && tops[i] === tops[i - 1] && tops[i] === tops[i + 1] && r() < prob && tile(i, tops[i]) === T.AIR && !(zmin < -1 && taken(x))) a.push([x, tops[i] - 0.02, zmin + r() * (zmax - zmin), r() * 6, 0.8 + r() * 0.5]); } return a; };
   const sky = joint([0, 0, 0]);
   if (theme === 'woods') {
     const grove = (spots, kind, near) => { scatter(g, near ? trunkA : trunkB, spots, { shadow: near }); scatter(g, crown(crownA, near ? 85 : 46, near ? 0.33 : 0.44, LEAVES[kind], kind.length), spots.map((q) => q.slice(0, 5)), { mat: leafMat('leaf'), shadow: near }); };
@@ -226,5 +228,6 @@ export function buildScenery(world, theme) {
   const [c1, c2, c3] = TH.sky.map((c) => new THREE.Color(c));
   const domeM = new THREE.Mesh(new THREE.SphereGeometry(120, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: c1 }, b: { value: c2 }, c: { value: c3 } }, vertexShader: 'varying vec3 p; void main(){ p=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec3 p; uniform vec3 a,b,c; void main(){ float h=p.y; vec3 k=mix(c,b,smoothstep(-.02,.16,h)); k=mix(k,a,smoothstep(.12,.5,h)); gl_FragColor=vec4(k,1.);\n#include <colorspace_fragment>\n}' }));
   domeM.renderOrder = -10; sky.add(domeM);
+  buildDen(world, theme, g, live);
   return { group: g, sky, update: (t) => live.forEach((f) => f(t)) };
 }

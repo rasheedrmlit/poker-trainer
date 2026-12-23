@@ -26,4 +26,4 @@ export function pad(onMenu) {
   let g; try { g = [...(navigator.getGamepads?.() || [])].find(Boolean); } catch { return; } if (!g) return; const b = (i) => !!g.buttons[i]?.pressed, x = g.axes[0] || 0;
   set('left', 'pad', x < -0.35 || b(14)); set('right', 'pad', x > 0.35 || b(15)); set('down', 'pad', (g.axes[1] || 0) > 0.6 || b(13)); set('jump', 'pad', b(0)); set('attack', 'pad', b(2) || b(1) || b(7)); if (b(9) && !padStart) onMenu('pause'); padStart = b(9);
 }
-export function read() { const i = { left: held.left.size > 0, right: held.right.size > 0, down: held.down.size > 0, jump: held.jump.size > 0, jumpPressed: pressed.jump, attackPressed: pressed.attack }; pressed.jump = pressed.attack = false; return i; }
+export function read() { const i = { left: held.left.size > 0, right: held.right.size > 0, down: held.down.size > 0, jump: held.jump.size > 0, attack: held.attack.size > 0, jumpPressed: pressed.jump, attackPressed: pressed.attack }; pressed.jump = pressed.attack = false; return i; }
