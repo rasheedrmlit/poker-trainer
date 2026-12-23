@@ -8,9 +8,9 @@ export default function SidePanel({ side, title, onSwapSide, onClose, children }
       aria-label={title}
       className="flex h-full w-[250px] shrink-0 flex-col lg:w-[350px]"
       style={{
-        background: 'linear-gradient(180deg, #181c27 0%, #10131b 100%)',
+        background: 'linear-gradient(180deg, #1d1a17 0%, #141211 100%)',
         order: side === 'left' ? 0 : 2,
-        [side === 'left' ? 'borderRight' : 'borderLeft']: '1px solid rgba(226,189,107,0.28)'
+        [side === 'left' ? 'borderRight' : 'borderLeft']: '1px solid rgba(201,167,95,0.28)'
       }}
     >
       <header className="flex h-9 shrink-0 items-center gap-1 pl-3 pr-1 lg:h-14 lg:pl-4 lg:pr-3">

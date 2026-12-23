@@ -112,8 +112,8 @@ export default function ActionBar({
   });
 
   const shell = {
-    background: 'linear-gradient(180deg, #191d28 0%, #0d0f16 100%)',
-    boxShadow: '0 -1px 0 rgba(226,189,107,0.28), 0 -12px 30px rgba(0,0,0,0.45)'
+    background: 'linear-gradient(180deg, #1f1c19 0%, #110f0e 100%)',
+    boxShadow: '0 -1px 0 rgba(201,167,95,0.28), 0 -12px 30px rgba(0,0,0,0.45)'
   };
 
   if (!options) {
@@ -171,7 +171,7 @@ export default function ActionBar({
             value={amount}
             onChange={(e) => { setDraft(null); setAmount(parseFloat(e.target.value)); }}
             className="h-2 min-w-[100px] flex-1 appearance-none rounded-full"
-            style={{ background: `linear-gradient(90deg, #e2bd6b ${filled}%, #2b3142 ${filled}%)` }}
+            style={{ background: `linear-gradient(90deg, #c9a75f ${filled}%, #37332e ${filled}%)` }}
           />
           <label className="relative">
             <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-gray-400">$</span>

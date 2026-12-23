@@ -8,7 +8,7 @@ import SidePanel from '../components/SidePanel';
 import Sidebar from '../components/Sidebar';
 import TopBar from '../components/TopBar';
 import TableChat from '../components/TableChat';
-import AchievementToast from '../components/AchievementToast';
+import { preloadDeck } from '../components/Card';
 import { playDeal, playWin, playLose, playTurn, playSoundForAction } from '../utils/sounds';
 import { getCoachSide, setCoachSide } from '../utils/coachSide';
 import { checkAchievements } from '../utils/achievements';
@@ -24,17 +24,11 @@ export default function Table({ socket, playerName }) {
   const [showSidebar, setShowSidebar] = useState(false);
   const [sidebarTab, setSidebarTab] = useState('stats');
 
-  // Streaks
   const [winStreak, setWinStreak] = useState(0);
-  const [loseStreak, setLoseStreak] = useState(0);
   const [handsPlayed, setHandsPlayed] = useState(0);
   const [handsWon, setHandsWon] = useState(0);
   const [bankrollHistory, setBankrollHistory] = useState([]);
   const startingStackRef = useRef(null);
-
-  // Achievements
-  const [achievementQueue, setAchievementQueue] = useState([]);
-  const [currentAchievement, setCurrentAchievement] = useState(null);
 
   const {
     connected, gameState, playerId, coaching, setCoaching, handAnalysis,
@@ -50,6 +44,7 @@ export default function Table({ socket, playerName }) {
   }, [connected, tableId, joinTable, playerName]);
 
   useEffect(() => leaveTable, [leaveTable]);
+  useEffect(preloadDeck, []);
 
   const isMyTurn = gameState?.currentPlayerId === playerId;
   const myPlayer = gameState?.players?.find(p => p.id === playerId);
@@ -100,12 +95,10 @@ export default function Table({ socket, playerName }) {
       playWin();
       vibrateWin();
       setWinStreak(s => s + 1);
-      setLoseStreak(0);
       setHandsWon(w => w + 1);
     } else if (!me.folded) {
       // Folding is part of the game, not a loss worth a sad trombone.
       playLose();
-      setLoseStreak(s => s + 1);
       setWinStreak(0);
     }
 
@@ -114,14 +107,14 @@ export default function Table({ socket, playerName }) {
       setBankrollHistory(prev => [...prev.slice(-100), myPlayer.stack]);
     }
 
-    // Check achievements
+    // Recorded quietly; the menu lists them
     const wasUncontested = !handComplete.showdown && isWinner;
     const wasAllIn = me.allIn;
     const newWinStreak = isWinner ? winStreak + 1 : 0;
     const wasDown50 = startingStackRef.current && myPlayer?.stack >= startingStackRef.current &&
       bankrollHistory.some(v => v < startingStackRef.current * 0.5);
 
-    const newAch = checkAchievements({
+    checkAchievements({
       handsPlayed: handsPlayed + 1,
       handsWon: handsWon + (isWinner ? 1 : 0),
       winStreak: newWinStreak,
@@ -134,28 +127,15 @@ export default function Table({ socket, playerName }) {
       wasUncontested,
       wasDown50,
     });
-
-    if (newAch.length > 0) {
-      setAchievementQueue(q => [...q, ...newAch]);
-    }
   }, [handComplete]);
 
   // Check A+ grade achievement
   useEffect(() => {
     // Re-reading an old hand from the history does not count.
     if (handComplete && handAnalysis?.overallGrade === 'A+') {
-      const newAch = checkAchievements({ gradeAPlus: true, handsPlayed, handsWon, winStreak, bigBlind: gameState?.config?.bigBlind });
-      if (newAch.length > 0) setAchievementQueue(q => [...q, ...newAch]);
+      checkAchievements({ gradeAPlus: true, handsPlayed, handsWon, winStreak, bigBlind: gameState?.config?.bigBlind });
     }
   }, [handAnalysis]);
-
-  // Process achievement queue
-  useEffect(() => {
-    if (!currentAchievement && achievementQueue.length > 0) {
-      setCurrentAchievement(achievementQueue[0]);
-      setAchievementQueue(q => q.slice(1));
-    }
-  }, [currentAchievement, achievementQueue]);
 
   const handleAction = useCallback((action) => {
     sendAction(action);
@@ -198,16 +178,8 @@ export default function Table({ socket, playerName }) {
           onOpenSidebar={openSidebar}
           onAddAI={addAI}
           bankrollHistory={bankrollHistory}
-          winStreak={winStreak}
-          loseStreak={loseStreak}
         />
       </div>
-
-      {/* Achievement Toast */}
-      <AchievementToast
-        achievement={currentAchievement}
-        onDone={() => setCurrentAchievement(null)}
-      />
 
       {/* Error Toast */}
       {error && (

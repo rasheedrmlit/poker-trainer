@@ -20,25 +20,25 @@
 }
 
 @layer components {
-  /* Raised buttons share one shape; only the material changes. */
+  /* Buttons share one shape; only the colour changes. */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl font-semibold;
-    transition: filter 0.15s, transform 0.1s;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -2px 0 rgba(0, 0, 0, 0.22), 0 4px 12px rgba(0, 0, 0, 0.35);
+    @apply inline-flex items-center justify-center gap-2 rounded font-semibold;
+    transition: filter 0.15s;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 1px 3px rgba(0, 0, 0, 0.4);
   }
-  .btn:hover { filter: brightness(1.08); }
-  .btn:active { transform: translateY(1px) scale(0.99); }
+  .btn:hover { filter: brightness(1.12); }
+  .btn:active { filter: brightness(0.92); }
   .btn:disabled { opacity: 0.5; }
   .btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
-  .btn-gold { background: linear-gradient(180deg, #f5dc9c 0%, #e2bd6b 45%, #c4923f 100%); color: #1f1606; }
-  .btn-green { background: linear-gradient(180deg, #2b9a62 0%, #1c7a4a 50%, #125c36 100%); color: #fff; }
-  .btn-slate { background: linear-gradient(180deg, #3b4254 0%, #2a3040 50%, #1f2431 100%); color: #f3ecdc; }
+  .btn-gold { background: #c9a75f; color: #1a1408; }
+  .btn-green { background: #1d5a3e; color: #fff; }
+  .btn-slate { background: #2b2825; color: #f3ecdc; }
 
   .field {
-    @apply rounded-xl border border-white/15 bg-black/35 text-ivory placeholder-gray-500 outline-none transition-colors;
+    @apply rounded border border-white/15 bg-black/35 text-ivory placeholder-gray-500 outline-none transition-colors;
   }
-  .field:focus { border-color: #e2bd6b; }
+  .field:focus { border-color: #c9a75f; }
 
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom, 8px);
@@ -56,7 +56,7 @@
 /* Home: one column beside the artwork, or two on a short, wide phone. */
 .home > * { width: 100%; max-width: 27rem; }
 @media (max-height: 560px) and (min-width: 640px) {
-  .home { display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 0.75rem 1.75rem; padding-block: 0.5rem; background: rgba(10, 12, 19, 0.72); }
+  .home { display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 0.75rem 1.75rem; padding-block: 0.5rem; background: rgba(13, 12, 11, 0.72); }
   .home > * { max-width: none; }
   .home h1 { font-size: 2.25rem; }
   .home h1 + p { margin-top: 0.25rem; font-size: 0.875rem; }
@@ -70,7 +70,7 @@ input[type="range"]::-webkit-slider-thumb {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: linear-gradient(180deg, #fbe7b4, #c4923f);
+  background: #c9a75f;
   cursor: pointer;
   border: 2px solid rgba(0,0,0,0.2);
   box-shadow: 0 2px 6px rgba(0,0,0,0.3);
@@ -80,7 +80,7 @@ input[type="range"]::-moz-range-thumb {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: linear-gradient(180deg, #fbe7b4, #c4923f);
+  background: #c9a75f;
   cursor: pointer;
   border: 2px solid rgba(0,0,0,0.2);
   box-shadow: 0 2px 6px rgba(0,0,0,0.3);

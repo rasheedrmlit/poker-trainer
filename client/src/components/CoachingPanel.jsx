@@ -1,15 +1,15 @@
 import { useState } from 'react';
 
 const QUALITY = {
-  optimal: ['Great play', '#6fd6a0'],
-  acceptable: ['Fine, but not the best', '#e2bd6b'],
+  optimal: ['Good play', '#6fd6a0'],
+  acceptable: ['Fine, but not the best', '#c9a75f'],
   suboptimal: ['Could be better', '#f0a062'],
   mistake: ['Mistake', '#f08080']
 };
 const CONFIDENCE = { high: 'Clear decision', medium: 'Fairly clear', low: 'Close decision' };
 const MOVES = {
-  fold: ['Fold', '#8b93a7'], check: ['Check', '#3f9f70'], call: ['Call', '#3f9f70'],
-  bet: ['Bet', '#e2bd6b'], raise: ['Raise', '#e2bd6b']
+  fold: ['Fold', '#8f887c'], check: ['Check', '#3f9f70'], call: ['Call', '#3f9f70'],
+  bet: ['Bet', '#c9a75f'], raise: ['Raise', '#c9a75f']
 };
 
 /** How often a balanced strategy takes each action here. */
@@ -45,7 +45,7 @@ export default function CoachingPanel({ coaching }) {
     );
   }
 
-  const [heading, color] = analysis ? QUALITY[analysis.quality] : ['Suggestion', '#e2bd6b'];
+  const [heading, color] = analysis ? QUALITY[analysis.quality] : ['Suggestion', '#c9a75f'];
   const math = rec.mathBreakdown;
 
   return (

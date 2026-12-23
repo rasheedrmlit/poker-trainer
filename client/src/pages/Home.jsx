@@ -173,7 +173,7 @@ export default function Home({ playerName, setPlayerName }) {
 
   return (
     <div className="room h-full w-full overflow-y-auto bg-ink" style={{
-      backgroundImage: `linear-gradient(90deg, #0a0c13 0%, rgba(10,12,19,0.95) 26%, rgba(10,12,19,0.5) 40%, rgba(10,12,19,0) 54%), url(${art('hero')})`,
+      backgroundImage: `linear-gradient(90deg, #0d0c0b 0%, rgba(13,12,11,0.95) 26%, rgba(13,12,11,0.5) 40%, rgba(13,12,11,0) 54%), url(${art('hero')})`,
       backgroundSize: 'cover', backgroundPosition: 'right center'
     }}>
       <main className="home flex min-h-full flex-col justify-center gap-5 px-6 py-6 lg:px-16">

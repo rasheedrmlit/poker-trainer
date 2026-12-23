@@ -78,17 +78,21 @@ for shape in ('square', 'wide', 'long'):
         tint = color(felt) * 0.65 + color(felt_light) * 0.35
         grain = color(rail) * 0.7 + color(rail_light) * 0.3 + 0.01
         out = light * (1 - cloth - wood) + light * cloth * tint * 2.15 * pool + light * wood * grain * 1.5
-        save(f'table-{shape}-{theme}', contrast(to_srgb(out), 0.3, 0.98), alpha, quality=84)
+        save(f'table-{shape}-{theme}', contrast(to_srgb(out), 0.3, 0.84), alpha, quality=84)
 
 for f in sorted(os.listdir(RAW)):
     name = f[:-4]
-    if f.startswith(('chip-', 'button-', 'medal-')) and f.endswith('.png'):
+    if f.startswith(('chip-', 'button-')) and f.endswith('.png'):
         im = load(name)
         save(name, contrast(im[..., :3], 0.55, 1.2), im[..., 3], quality=90)
 
+for f in sorted(os.listdir(f'{sys.argv[1]}/cards')):
+    im = Image.open(f'{sys.argv[1]}/cards/{f}').convert('RGB')
+    im.save(f'{OUT}/{f[:-4]}.webp', quality=88, method=6, exact=True)
+
 if os.path.exists(f'{RAW}/floor.png'):
     im = load('floor')[..., :3]
-    save('floor', np.clip((im * np.array([0.86, 0.94, 1.22]) - 0.035) * 0.95, 0, 1), quality=92)
+    save('floor', np.clip((im * np.array([1.22, 0.86, 0.80]) - 0.035) * 0.95, 0, 1), quality=92)
 
 if os.path.exists(f'{RAW}/hero.png'):
     save('hero', contrast(load('hero')[..., :3], 0.4, 1.06), quality=86)

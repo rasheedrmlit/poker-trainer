@@ -92,7 +92,7 @@ export default function TableChat({ lastAction, handComplete, playerId }) {
         aria-label="Table chat"
         className="absolute bottom-2 left-2 z-30 w-9 h-9 rounded-full flex items-center justify-center text-ivory/80 hover:text-ivory"
         style={{
-          background: 'rgba(14,17,25,0.85)',
+          background: 'rgba(24,21,18,0.85)',
           border: '1px solid rgba(255,255,255,0.1)',
         }}
       >

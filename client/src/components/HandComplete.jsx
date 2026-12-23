@@ -125,7 +125,7 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
 
             {/* Key Mistakes (shown prominently) */}
             {analysis.keyMistakes?.length > 0 && (
-              <div className="mb-3 rounded-xl bg-[#3a171c] p-3">
+              <div className="mb-3 rounded-xl bg-[#331a18] p-3">
                 <div className="mb-1 text-sm font-semibold text-red-200">Key mistakes</div>
                 <div className="space-y-1.5">
                   {analysis.keyMistakes.map((m, i) => (
@@ -238,7 +238,7 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
         )}
 
         {/* ========== DEAL NEXT HAND ========== */}
-        <div className="mt-4 sticky bottom-0 py-3 bg-[#12151d]">
+        <div className="mt-4 sticky bottom-0 py-3 bg-[#151311]">
           {isTraining ? (
             <>
               <button
