@@ -12,6 +12,8 @@ import { preloadDeck } from '../components/Card';
 import { playDeal, playWin, playLose, playTurn, playSoundForAction } from '../utils/sounds';
 import { getCoachSide, setCoachSide } from '../utils/coachSide';
 import { checkAchievements } from '../utils/achievements';
+import { CampaignFooter, Notices, Standings, useCampaignTable } from '../campaign/table';
+import { showChipsAsMoney } from '../utils/cards';
 import { vibrateTurn, vibrateWin } from '../utils/vibration';
 
 export default function Table({ socket, playerName }) {
@@ -32,16 +34,19 @@ export default function Table({ socket, playerName }) {
 
   const {
     connected, gameState, playerId, coaching, setCoaching, handAnalysis,
-    sessionSummary, leakReport, handHistory, lastAction, handComplete, error,
+    sessionSummary, leakReport, handHistory, lastAction, handComplete, error, missingTable, sendCampaign,
     joinTable, leaveTable, sendAction, getSuggestion, getHandAnalysis,
     getSessionSummary, getLeakReport, getHandHistory, startNextHand, addAI
   } = socket;
 
+  const name = playerName || localStorage.getItem('poker_name') || 'Player';
+  const campaign = useCampaignTable({ tableId, gameState, playerId, name, missingTable, sendCampaign });
+  const { seat } = campaign;
+  showChipsAsMoney(!campaign.tournament); // before anything below formats an amount
+
   useEffect(() => {
-    if (connected && tableId) {
-      joinTable(tableId, playerName || localStorage.getItem('poker_name') || 'Player');
-    }
-  }, [connected, tableId, joinTable, playerName]);
+    if (connected && tableId) joinTable(tableId, name, seat);
+  }, [connected, tableId, joinTable, name]);
 
   useEffect(() => leaveTable, [leaveTable]);
   useEffect(preloadDeck, []);
@@ -168,6 +173,12 @@ export default function Table({ socket, playerName }) {
     );
   }
 
+  // Out of chips, or out of the tournament: the panel says so even after a reload.
+  const campaignFooter = campaign.view && campaign.view.status !== 'playing' ? <CampaignFooter campaign={campaign} /> : null;
+  const reviewing = handComplete || campaignFooter;
+  const foldedOut = handComplete?.players?.find(p => p.id === playerId)?.folded;
+  const autoDeal = isTraining ? null : !campaign.view ? 6 : foldedOut ? 4 : null; // a campaign hand played out waits for you
+
   return (
     <div className="w-full h-full flex flex-col bg-gray-950 relative overflow-hidden">
       <div className="room">
@@ -178,6 +189,7 @@ export default function Table({ socket, playerName }) {
           onOpenSidebar={openSidebar}
           onAddAI={addAI}
           bankrollHistory={bankrollHistory}
+          campaign={campaign.bar}
         />
       </div>
 
@@ -197,16 +209,19 @@ export default function Table({ socket, playerName }) {
             lastAction={lastAction}
             handComplete={handComplete}
             isTraining={isTraining}
+            felt={campaign.room?.felt}
+            sign={campaign.room?.name}
           />
+          {campaign.view && <Notices list={campaign.view.notices} />}
           <TableChat lastAction={lastAction} handComplete={handComplete} playerId={playerId} />
         </div>
 
-        {(showCoaching || handComplete) && (
+        {(showCoaching || reviewing) && (
           <SidePanel
             side={coachSide}
-            title={handComplete ? 'Hand review' : 'Coach'}
+            title={reviewing ? 'Hand review' : 'Coach'}
             onSwapSide={() => setSide(setCoachSide(coachSide === 'left' ? 'right' : 'left'))}
-            onClose={handComplete ? null : () => setShowCoaching(false)}
+            onClose={reviewing ? null : () => setShowCoaching(false)}
           >
             {handComplete ? (
               <HandComplete
@@ -214,9 +229,12 @@ export default function Table({ socket, playerName }) {
                 playerId={playerId}
                 onGetAnalysis={() => getHandAnalysis()}
                 analysis={handAnalysis?.handNumber === gameState.handNumber ? handAnalysis : null}
-                isTraining={isTraining}
+                autoDeal={autoDeal}
+                footer={campaignFooter}
                 onNextHand={startNextHand}
               />
+            ) : reviewing ? (
+              <div className="p-3 lg:p-4">{campaignFooter}</div>
             ) : (
               <CoachingPanel key={gameState.actionHistory.length} coaching={coaching} />
             )}
@@ -233,7 +251,10 @@ export default function Table({ socket, playerName }) {
         onGetSuggestion={() => { setShowCoaching(true); getSuggestion(); }}
         showCoaching={showCoaching}
         onToggleCoaching={() => setShowCoaching(!showCoaching)}
+        onSkip={campaign.view ? () => sendCampaign('skip') : null}
       /></div>
+
+      {campaign.showStandings && <Standings campaign={campaign} />}
 
       {/* Sidebar */}
       {showSidebar && (

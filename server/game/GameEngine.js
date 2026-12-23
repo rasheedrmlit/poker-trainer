@@ -55,6 +55,8 @@ class GameEngine {
     this.hadTurnThisStreet = new Set();
     this.handHistory = [];
     this.lastResult = null;
+    // Who won each main and side pot of the last hand, by all-in level.
+    this.potResults = [];
   }
 
   // ---------------------------------------------------------------- seating
@@ -189,6 +191,7 @@ class GameEngine {
     this.minRaise = this.config.bigBlind;
     this.actionHistory = [];
     this.lastResult = null;
+    this.potResults = [];
     this.resetStreet();
 
     for (const player of this.players.values()) {
@@ -527,6 +530,8 @@ class GameEngine {
         .filter(p => compareHandValues(hands.get(p.id), hands.get(best.id)) === 0)
         .sort((a, b) => fromButton(a) - fromButton(b));
 
+      this.potResults.push({ level: pot.level, winners: tied.map(p => p.id) });
+
       const share = Math.floor(pot.amount / tied.length / unit) * unit;
       let odd = pot.amount - share * tied.length;
       for (const player of tied) {
@@ -559,7 +564,7 @@ class GameEngine {
       const amount = contributors.reduce((sum, p) =>
         sum + Math.max(0, Math.min(p.totalBetThisHand, cap) - below), 0);
       below = level;
-      return { amount, eligible: contenders.filter(p => p.totalBetThisHand >= level) };
+      return { level, amount, eligible: contenders.filter(p => p.totalBetThisHand >= level) };
     });
   }
 

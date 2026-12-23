@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from './Icon';
-import { formatChips } from '../utils/cards';
+import { chipSign, formatChips } from '../utils/cards';
 import { useIsMobile } from '../hooks/useIsMobile';
 
 const BUTTONS = { fold: 'btn-slate', check: 'btn-green', call: 'btn-green', raise: 'btn-gold' };
@@ -30,7 +30,7 @@ function ActionButton({ kind, label, detail, hotkey, onClick, compact }) {
 }
 
 export default function ActionBar({
-  gameState, isMyTurn, myPlayer, onAction, onGetSuggestion, showCoaching, onToggleCoaching
+  gameState, isMyTurn, myPlayer, onAction, onGetSuggestion, showCoaching, onToggleCoaching, onSkip
 }) {
   const compact = useIsMobile();
   const [raising, setRaising] = useState(false);
@@ -125,6 +125,9 @@ export default function ActionBar({
       <div className="safe-bottom z-30" style={shell}>
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4" style={{ height: compact ? 44 : 70 }}>
           <span className="text-sm text-gray-400">{status}</span>
+          {onSkip && myPlayer?.dealtIn && myPlayer.folded && gameState.currentPlayerId && (
+            <button onClick={onSkip} className="btn btn-gold ml-auto mr-3 px-4 text-sm" style={{ height: compact ? 32 : 42 }}>Skip to next hand</button>
+          )}
           <button
             onClick={onToggleCoaching}
             aria-pressed={showCoaching}
@@ -174,7 +177,7 @@ export default function ActionBar({
             style={{ background: `linear-gradient(90deg, #c9a75f ${filled}%, #37332e ${filled}%)` }}
           />
           <label className="relative">
-            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-gray-400">$</span>
+            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-gray-400">{chipSign()}</span>
             <input
               type="text"
               inputMode="decimal"

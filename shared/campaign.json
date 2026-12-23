@@ -1,0 +1,304 @@
+{
+ "bankroll": 500,
+ "loan": 300,
+ "repayAt": 900,
+ "chipUnit": 25,
+ "levels": [
+  [25, 50],
+  [50, 100],
+  [75, 150],
+  [100, 200],
+  [150, 300],
+  [200, 400],
+  [300, 600],
+  [400, 800],
+  [600, 1200],
+  [800, 1600],
+  [1000, 2000],
+  [1500, 3000],
+  [2000, 4000],
+  [3000, 6000],
+  [4000, 8000],
+  [6000, 12000],
+  [8000, 16000],
+  [12000, 24000],
+  [16000, 32000],
+  [25000, 50000],
+  [40000, 80000],
+  [60000, 120000],
+  [100000, 200000]
+ ],
+ "rooms": [
+  {
+   "id": "backroom",
+   "name": "The Back Room",
+   "felt": "classic-green",
+   "opens": 0,
+   "regular": "calling_station",
+   "trophy": "silver",
+   "blurb": "Behind Sal’s bar on a Friday night. The beer is cheap and nobody likes to fold.",
+   "pool": ["calling_station", "loose_rec", "loose_rec", "calling_station", "rock", "loose_rec", "maniac"],
+   "events": [
+    {
+     "id": "backroom-cash",
+     "kind": "cash",
+     "name": "Cash game",
+     "smallBlind": 1,
+     "bigBlind": 2,
+     "min": 60,
+     "max": 200,
+     "seats": 6
+    },
+    {
+     "kind": "tournament",
+     "id": "backroom-tournament",
+     "name": "Friday Sit & Go",
+     "buyIn": 50,
+     "entrants": 8,
+     "seats": 8,
+     "stack": 5000,
+     "pace": 6,
+     "prizes": [200, 120, 80]
+    },
+    {
+     "kind": "tournament",
+     "id": "backroom-duel",
+     "name": "Heads-up with Calling Carl",
+     "duel": true,
+     "buyIn": 100,
+     "entrants": 2,
+     "seats": 2,
+     "stack": 5000,
+     "pace": 8,
+     "prizes": [200]
+    }
+   ]
+  },
+  {
+   "id": "riverside",
+   "name": "Riverside Card Club",
+   "felt": "crimson",
+   "opens": 1000,
+   "regular": "maniac",
+   "trophy": "silver",
+   "blurb": "A proper card room with a waiting list and house rules. Somebody here raises every other hand.",
+   "pool": ["loose_rec", "calling_station", "nit_reg", "rock", "maniac", "loose_rec", "trappy"],
+   "events": [
+    {
+     "id": "riverside-cash",
+     "kind": "cash",
+     "name": "Cash game",
+     "smallBlind": 2,
+     "bigBlind": 5,
+     "min": 200,
+     "max": 500,
+     "seats": 8
+    },
+    {
+     "kind": "tournament",
+     "id": "riverside-tournament",
+     "name": "Riverside Nightly",
+     "buyIn": 150,
+     "entrants": 24,
+     "seats": 8,
+     "stack": 5000,
+     "pace": 6,
+     "prizes": [1440, 970, 685, 505]
+    },
+    {
+     "kind": "tournament",
+     "id": "riverside-duel",
+     "name": "Heads-up with The Maniac",
+     "duel": true,
+     "buyIn": 300,
+     "entrants": 2,
+     "seats": 2,
+     "stack": 5000,
+     "pace": 8,
+     "prizes": [600]
+    }
+   ]
+  },
+  {
+   "id": "meridian",
+   "name": "The Grand Meridian",
+   "felt": "emerald",
+   "opens": 3500,
+   "regular": "trappy",
+   "trophy": "gold",
+   "blurb": "Marble floors, free drinks and players who do this for a living.",
+   "pool": ["nit_reg", "trappy", "loose_rec", "aggro_pro", "rock", "calling_station", "lag_shark"],
+   "events": [
+    {
+     "id": "meridian-cash",
+     "kind": "cash",
+     "name": "Cash game",
+     "smallBlind": 5,
+     "bigBlind": 10,
+     "min": 300,
+     "max": 1000,
+     "seats": 8
+    },
+    {
+     "kind": "tournament",
+     "id": "meridian-tournament",
+     "name": "Meridian Knockout",
+     "buyIn": 500,
+     "bounty": 200,
+     "entrants": 40,
+     "seats": 8,
+     "stack": 5000,
+     "pace": 6,
+     "prizes": [4080, 2640, 1920, 1440, 1080, 840]
+    },
+    {
+     "kind": "tournament",
+     "id": "meridian-duel",
+     "name": "Heads-up with Trappy Mike",
+     "duel": true,
+     "buyIn": 1000,
+     "entrants": 2,
+     "seats": 2,
+     "stack": 5000,
+     "pace": 8,
+     "prizes": [2000]
+    }
+   ]
+  },
+  {
+   "id": "palisade",
+   "name": "The Palisade",
+   "felt": "midnight-blue",
+   "opens": 12000,
+   "regular": "aggro_pro",
+   "trophy": "gold",
+   "blurb": "Forty floors up. The blinds move fast and so does everyone’s money.",
+   "pool": ["aggro_pro", "nit_reg", "trappy", "lag_shark", "loose_rec", "gto_bot", "rock"],
+   "events": [
+    {
+     "id": "palisade-cash",
+     "kind": "cash",
+     "name": "Cash game",
+     "smallBlind": 10,
+     "bigBlind": 25,
+     "min": 1000,
+     "max": 2500,
+     "seats": 8
+    },
+    {
+     "kind": "tournament",
+     "id": "palisade-tournament",
+     "name": "Palisade Turbo",
+     "buyIn": 2000,
+     "entrants": 48,
+     "seats": 8,
+     "stack": 5000,
+     "pace": 4,
+     "prizes": [32700, 21100, 15400, 11500, 8600, 6700]
+    },
+    {
+     "kind": "tournament",
+     "id": "palisade-duel",
+     "name": "Heads-up with Aggro Pro",
+     "duel": true,
+     "buyIn": 4000,
+     "entrants": 2,
+     "seats": 2,
+     "stack": 5000,
+     "pace": 8,
+     "prizes": [8000]
+    }
+   ]
+  },
+  {
+   "id": "monteverde",
+   "name": "Monte Verde",
+   "felt": "royal-purple",
+   "opens": 50000,
+   "regular": "lag_shark",
+   "trophy": "gold",
+   "blurb": "The private salon. Jackets required, limits high, conversation low.",
+   "pool": ["lag_shark", "aggro_pro", "gto_bot", "elite_hybrid", "trappy", "nit_reg", "loose_rec"],
+   "events": [
+    {
+     "id": "monteverde-cash",
+     "kind": "cash",
+     "name": "Cash game",
+     "smallBlind": 50,
+     "bigBlind": 100,
+     "min": 4000,
+     "max": 10000,
+     "seats": 6
+    },
+    {
+     "kind": "tournament",
+     "id": "monteverde-tournament",
+     "name": "Monte Verde High Roller",
+     "buyIn": 10000,
+     "entrants": 56,
+     "seats": 8,
+     "stack": 7500,
+     "pace": 7,
+     "prizes": [168000, 112000, 78400, 56000, 44800, 33600, 28000, 22400, 16800]
+    },
+    {
+     "kind": "tournament",
+     "id": "monteverde-duel",
+     "name": "Heads-up with LAG Shark",
+     "duel": true,
+     "buyIn": 15000,
+     "entrants": 2,
+     "seats": 2,
+     "stack": 5000,
+     "pace": 8,
+     "prizes": [30000]
+    }
+   ]
+  },
+  {
+   "id": "crown",
+   "name": "The Crown Room",
+   "felt": "black-velvet",
+   "opens": 200000,
+   "regular": "gto_bot",
+   "trophy": "crown",
+   "blurb": "A hundred players, one crown. Everything so far was practice for this.",
+   "pool": ["gto_bot", "elite_hybrid", "lag_shark", "aggro_pro", "elite_hybrid", "trappy", "gto_bot", "loose_rec"],
+   "events": [
+    {
+     "id": "crown-cash",
+     "kind": "cash",
+     "name": "Cash game",
+     "smallBlind": 200,
+     "bigBlind": 400,
+     "min": 20000,
+     "max": 60000,
+     "seats": 6
+    },
+    {
+     "kind": "tournament",
+     "id": "crown-tournament",
+     "name": "The Crown Championship",
+     "buyIn": 50000,
+     "entrants": 100,
+     "seats": 8,
+     "stack": 8000,
+     "pace": 7,
+     "prizes": [1350000, 900000, 650000, 500000, 375000, 300000, 250000, 200000, 150000, 125000, 100000, 100000]
+    },
+    {
+     "kind": "tournament",
+     "id": "crown-duel",
+     "name": "Heads-up with GTO Bot",
+     "duel": true,
+     "buyIn": 100000,
+     "entrants": 2,
+     "seats": 2,
+     "stack": 5000,
+     "pace": 8,
+     "prizes": [200000]
+    }
+   ]
+  }
+ ]
+}

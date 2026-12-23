@@ -14,7 +14,7 @@ const OPPONENTS = {
   maniac: 'The Maniac', rock: 'The Rock', trappy: 'Trappy Mike', calling_station: 'Calling Carl', lag_shark: 'LAG Shark'
 };
 
-export default function TopBar({ gameState, tableId, isTraining, onOpenSidebar, onAddAI, bankrollHistory }) {
+export default function TopBar({ gameState, tableId, isTraining, onOpenSidebar, onAddAI, bankrollHistory, campaign = null }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -33,15 +33,18 @@ export default function TopBar({ gameState, tableId, isTraining, onOpenSidebar, 
     <header className="relative z-40 flex h-8 shrink-0 items-center gap-2 px-1.5 lg:h-12 lg:gap-3 lg:px-3" style={{
       background: 'linear-gradient(180deg, #1f1c19 0%, #151311 100%)', boxShadow: '0 1px 0 rgba(201,167,95,0.28)'
     }}>
-      <button aria-label="Leave table" onClick={() => navigate('/')} className={iconButton}><Icon name="back" /></button>
-      <span className="hidden font-display text-lg font-semibold text-ivory lg:inline">{isTraining ? 'Training table' : 'Poker Trainer'}</span>
+      <button aria-label="Leave table" onClick={() => navigate(campaign ? '/campaign' : '/')} className={iconButton}><Icon name="back" /></button>
+      <span className="hidden font-display text-lg font-semibold text-ivory lg:inline">{campaign ? campaign.title : isTraining ? 'Training table' : 'Poker Trainer'}</span>
       <span className="mr-auto flex items-center gap-2 text-xs tabular-nums text-gray-400 lg:gap-3 lg:text-sm">
-        <span>Hand {gameState.handNumber || 0}</span>
+        {!campaign && <span>Hand {gameState.handNumber || 0}</span>}
         {bigBlind && <span>Blinds {formatChips(smallBlind)}/{formatChips(bigBlind)}</span>}
+        {campaign?.status}
       </span>
-      <button onClick={copyLink} className={iconButton}>
-        <Icon name="share" size={17} /><span className="text-xs font-medium lg:text-sm">{copied ? 'Link copied' : 'Invite'}</span>
-      </button>
+      {campaign ? campaign.controls : (
+        <button onClick={copyLink} className={iconButton}>
+          <Icon name="share" size={17} /><span className="text-xs font-medium lg:text-sm">{copied ? 'Link copied' : 'Invite'}</span>
+        </button>
+      )}
       <button aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(!open)} className={iconButton}><Icon name="menu" /></button>
 
       {open && (
@@ -57,6 +60,7 @@ export default function TopBar({ gameState, tableId, isTraining, onOpenSidebar, 
               </button>
             ))}
 
+            {!campaign && <>
             <div className="mt-2 border-t border-white/10 px-3 pb-1 pt-3 text-sm font-semibold text-gray-300">Table felt</div>
             <div className="grid grid-cols-8 gap-1.5 px-3 py-1.5">
               {FELT_THEMES.map(theme => (
@@ -82,6 +86,7 @@ export default function TopBar({ gameState, tableId, isTraining, onOpenSidebar, 
                 ))}
               </div>
             )}
+            </>}
           </div>
         </>
       )}

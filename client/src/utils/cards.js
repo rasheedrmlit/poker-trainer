@@ -15,18 +15,23 @@ export function getSuitSymbol(suit) {
   return SUIT_SYMBOLS[suit] || '';
 }
 
+// Tournament chips are not dollars, so they are shown without the sign.
+let sign = '$';
+export const showChipsAsMoney = (yes) => { sign = yes ? '$' : ''; };
+export const chipSign = () => sign;
+
 export function formatChips(amount) {
-  if (amount == null) return '$0';
-  if (amount >= 1000000) return `$${(amount / 1000000).toFixed(1)}M`;
-  if (amount >= 10000) return `$${(amount / 1000).toFixed(1)}K`;
-  if (Number.isInteger(amount)) return `$${amount}`;
-  return `$${amount.toFixed(2)}`;
+  const n = amount || 0;
+  const short = (value, unit) => `${sign}${+value.toFixed(value < 10 ? 2 : 1)}${unit}`;
+  if (n >= 1e6) return short(n / 1e6, 'M');
+  if (n >= 1e5) return short(n / 1e3, 'K');
+  return sign + (Number.isInteger(n) ? n.toLocaleString('en-US') : n.toFixed(2));
 }
 
 /** Signed amount, e.g. +$12 or -$4. */
 export function formatNet(amount) {
-  const sign = amount > 0 ? '+' : amount < 0 ? '-' : '';
-  return sign + formatChips(Math.abs(amount || 0));
+  const direction = amount > 0 ? '+' : amount < 0 ? '-' : '';
+  return direction + formatChips(Math.abs(amount || 0));
 }
 
 export function getPositionColor(position) {
