@@ -1,0 +1,284 @@
+{
+  "open-early": {
+    "hero": "UTG+1",
+    "hole": "Ks Jd",
+    "options": [
+      "fold",
+      "call",
+      "raise"
+    ],
+    "answer": "fold",
+    "ask": "Ten players, and it is folded to you. King-jack offsuit in one of the first seats.",
+    "why": "Eight players still have to act, and the hands that call or re-raise you are full of A-K, A-J, K-Q and big pairs. King-jack makes good second-best hands against all of them. From the button the same cards are an automatic raise."
+  },
+  "open-button": {
+    "hero": "BTN",
+    "hole": "8s 7s",
+    "options": [
+      "fold",
+      "call",
+      "raise"
+    ],
+    "answer": "raise",
+    "ask": "Everyone folds to you on the button.",
+    "why": "Only the blinds are left. They fold often enough to make the raise pay on its own, and when they call you act last with a hand that can make straights and flushes. Limping gives up the chance to win right now."
+  },
+  "open-ace": {
+    "hero": "HJ",
+    "hole": "Ah 6c",
+    "options": [
+      "fold",
+      "call",
+      "raise"
+    ],
+    "answer": "fold",
+    "ask": "Folded to you in the hijack, three seats before the small blind.",
+    "why": "An ace looks big, but this one has a weak kicker and cannot make many straights or flushes. When an ace flops and you get action, you are usually behind a better ace. Offsuit, wait for A-T here; suited, any ace is a raise."
+  },
+  "bb-defend": {
+    "hero": "BB",
+    "villain": "BTN",
+    "raiser": "BTN",
+    "hole": "Qh 9h",
+    "bet": 5,
+    "options": [
+      "fold",
+      "call",
+      "raise"
+    ],
+    "answer": "call",
+    "ask": "The button raises to $5 and the small blind folds.",
+    "why": "It costs you $3 more to win a pot that will be $11, so you need about 27% equity. The button raises 44% of hands, and Q-9 suited does far better than that against them."
+  },
+  "threebet": {
+    "hero": "BTN",
+    "villain": "CO",
+    "raiser": "CO",
+    "hole": "Qs Qd",
+    "bet": 5,
+    "options": [
+      "fold",
+      "call",
+      "raise"
+    ],
+    "answer": "raise",
+    "ask": "The cutoff raises to $5. You hold queens on the button.",
+    "why": "Re-raise to about $15. Plenty of worse hands will pay: jacks, tens, A-Q, K-Q suited. Calling lets the blinds in cheaply and lets an ace or a king arrive for next to nothing."
+  },
+  "utg-fold": {
+    "hero": "CO",
+    "villain": "UTG",
+    "raiser": "UTG",
+    "hole": "Kd Tc",
+    "bet": 5,
+    "options": [
+      "fold",
+      "call",
+      "raise"
+    ],
+    "answer": "fold",
+    "ask": "Under the gun raises to $5 and it folds to you in the cutoff.",
+    "why": "You would raise this hand yourself if everyone had folded. Facing a raise from the first seat is different: that range is about 11% of hands, and A-K, A-T, K-Q and K-J all have you dominated."
+  },
+  "shove": {
+    "hero": "CO",
+    "hole": "Ah 8h",
+    "stack": 20,
+    "options": [
+      "fold",
+      "call",
+      "allin"
+    ],
+    "answer": "allin",
+    "ask": "You have $20, ten big blinds. It is folded to you in the cutoff.",
+    "why": "With ten big blinds, a normal raise spends a quarter of your stack and leaves you guessing. Shoving wins the blinds when everyone folds, and an ace with a suited kicker holds up well enough when someone calls."
+  },
+  "river-price": {
+    "hero": "BB",
+    "villain": "BTN",
+    "raiser": "BTN",
+    "hole": "Kd Td",
+    "board": "Kh 8c 4s 2d 7h",
+    "pot": 40,
+    "bet": 10,
+    "stack": 180,
+    "line": [
+      [
+        "flop",
+        "villain",
+        "bet"
+      ],
+      [
+        "turn",
+        "villain",
+        "check"
+      ]
+    ],
+    "options": [
+      "fold",
+      "call",
+      "raise"
+    ],
+    "answer": "call",
+    "ask": "They bet the flop, checked the turn, and now bet $10 into $30.",
+    "why": "Call $10 to win $40: you need to be good one time in five. Top pair beats every missed hand and every smaller pair that bets here. Raising mostly folds out what you beat."
+  },
+  "flush-big": {
+    "hero": "BB",
+    "villain": "BTN",
+    "raiser": "BTN",
+    "hole": "9h 8h",
+    "board": "Ah Kh 4c 2s",
+    "pot": 60,
+    "bet": 30,
+    "stack": 60,
+    "line": [
+      [
+        "flop",
+        "villain",
+        "bet"
+      ]
+    ],
+    "options": [
+      "fold",
+      "call",
+      "raise"
+    ],
+    "answer": "fold",
+    "ask": "You have a flush draw on the turn. They bet $30 into $30, with $30 left behind.",
+    "why": "A pot-sized bet asks for 33%. Nine outs with one card to come is just under 20%, and even winning their last $30 every time you hit would only bring the price down to 25%."
+  },
+  "flush-small": {
+    "hero": "BB",
+    "villain": "BTN",
+    "raiser": "BTN",
+    "hole": "9h 8h",
+    "board": "Ah Kh 4c 2s",
+    "pot": 40,
+    "bet": 8,
+    "stack": 160,
+    "line": [
+      [
+        "flop",
+        "villain",
+        "bet"
+      ]
+    ],
+    "options": [
+      "fold",
+      "call",
+      "raise"
+    ],
+    "answer": "call",
+    "ask": "Same flush draw, but this time they bet $8 into $32, with over $150 behind.",
+    "why": "Now the price is 17% and your draw gets there almost 20% of the time. The money still behind is a bonus on top, because you will often win another bet when the heart falls."
+  },
+  "cbet-wet": {
+    "hero": "BTN",
+    "villain": "BB",
+    "raiser": "BTN",
+    "hole": "Ah Kc",
+    "board": "9s 8s 7d",
+    "pot": 11,
+    "stack": 195,
+    "options": [
+      "check",
+      "bet"
+    ],
+    "answer": "check",
+    "ask": "You raised the button, the big blind called, and they check to you.",
+    "why": "This flop belongs to the big blind, who has far more straights, two pairs and pair-plus-draw hands. Ace-king has no pair and hates a check-raise. Take the free card; six outs to top pair is worth seeing for nothing."
+  },
+  "value-river": {
+    "hero": "BTN",
+    "villain": "BB",
+    "raiser": "BTN",
+    "hole": "As Kd",
+    "board": "Kh 8c 4s 2d 7h",
+    "pot": 41,
+    "stack": 160,
+    "line": [
+      [
+        "flop",
+        "hero",
+        "bet"
+      ],
+      [
+        "turn",
+        "hero",
+        "bet"
+      ]
+    ],
+    "options": [
+      "check",
+      "bet"
+    ],
+    "answer": "bet",
+    "ask": "You bet the flop and turn and were called both times. They check the river. The pot is $41.",
+    "why": "Every worse king and many eights are still in their range, and they called twice already. Checking here is one of the most common ways to lose money without noticing. The coach bets about 80% of the pot."
+  },
+  "set-raise": {
+    "hero": "BB",
+    "villain": "BTN",
+    "raiser": "BTN",
+    "hole": "8d 8c",
+    "board": "Ks 8s 5h",
+    "pot": 18,
+    "bet": 7,
+    "stack": 195,
+    "options": [
+      "fold",
+      "call",
+      "raise"
+    ],
+    "answer": "raise",
+    "ask": "You flopped three eights and they bet $7 into $11.",
+    "why": "Raise now. A king will pay you, spade draws will pay you, and with about $190 behind you need three streets of betting to win a big pot. Calling some of the time is fine; calling every time leaves money on the table."
+  },
+  "aces-fold": {
+    "hero": "BTN",
+    "villain": "BB",
+    "raiser": "BTN",
+    "hole": "As Ad",
+    "board": "9h 8h 7c 6d 2s",
+    "pot": 180,
+    "bet": 110,
+    "stack": 250,
+    "line": [
+      [
+        "flop",
+        "villain",
+        "raise"
+      ],
+      [
+        "turn",
+        "villain",
+        "bet"
+      ]
+    ],
+    "options": [
+      "fold",
+      "call",
+      "raise"
+    ],
+    "answer": "fold",
+    "ask": "They raised the flop, bet the turn, and now bet $110 into $70 on this board.",
+    "why": "Any ten or five makes a straight, and sets and two pairs beat you too. You need 38% and have nowhere near it. The aces were the best hand before the flop; five board cards changed that."
+  },
+  "set-mine": {
+    "hero": "BTN",
+    "villain": "UTG",
+    "raiser": "UTG",
+    "hole": "4h 4d",
+    "bet": 5,
+    "stack": 400,
+    "options": [
+      "fold",
+      "call",
+      "raise"
+    ],
+    "answer": "call",
+    "ask": "Everyone has $400, two hundred big blinds. Under the gun raises to $5.",
+    "why": "You flop a set about one time in eight and a half. Paying $5 for a shot at $400 is a bargain, and an early-position raiser often has the big pair that pays you. Miss, and you fold to a bet."
+  }
+}

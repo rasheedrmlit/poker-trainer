@@ -24,7 +24,7 @@ export default function App() {
     <div className="w-full h-full bg-gray-950 text-white font-poker">
       <Routes>
         <Route path="/" element={<Home playerName={playerName} setPlayerName={setPlayerName} />} />
-        <Route path="/guide" element={<Guide />} />
+        <Route path="/guide/:lessonId?" element={<Guide />} />
         <Route path="/hand-chart" element={<HandChart />} />
         <Route path="/table/:tableId" element={<Table socket={socket} playerName={playerName} />} />
       </Routes>

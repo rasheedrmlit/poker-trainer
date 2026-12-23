@@ -16,23 +16,51 @@ const ORDER = `
   84o 63o T2o 73o 93o 83o 52o 42o 92o 82o 62o 32o 72o
 `.trim().split(/\s+/);
 
+// The same hands in the order they are worth playing with money behind. Raw
+// strength overrates weak offsuit aces and kings, which make second-best pairs,
+// and underrates suited and connected hands. Follows published full-table
+// opening ranges: the top 11% is an early-position raise, the top 44% a button one.
+const PLAY_ORDER = `
+  AA KK QQ AKs JJ AKo AQs TT AJs KQs ATs 99 AQo
+  KJs 88 QJs KTs JTs QTs 77 AJo A9s A5s KQo
+  T9s 66 A4s A8s A7s A3s K9s 98s J9s 55
+  ATo A6s A2s Q9s KJo T8s 87s 44 K8s QJo 76s
+  33 K7s 65s J8s KTo 22 K6s 97s Q8s 54s
+  QTo JTo K5s A9o T7s K4s 86s Q7s J7s
+  K3s Q6s 75s A8o K2s K9o T9o Q5s 96s A5o 64s
+  Q9o J9o A7o Q4s 53s J6s T6s A4o 98o Q3s 85s A6o A3o
+  K8o Q2s J5s 74s A2o 43s 95s T8o 87o J4s 63s 52s T5s
+  J3s 84s J8o K7o 97o 76o J2s 42s T4s 73s 32s 94s Q8o
+  K6o T3s 65o 62s K5o T2s 93s 86o 54o T7o 83s 92s 72s
+  K4o J7o Q7o 96o 75o 82s K3o Q6o K2o 64o 53o Q5o 85o
+  Q4o J6o T6o Q3o 43o 74o 95o Q2o J5o J4o 63o 84o J3o
+  52o T5o J2o 42o T4o 73o 94o T3o 32o T2o 93o 62o 83o 92o 72o 82o
+`.trim().split(/\s+/);
+
 function combosOf(notation) {
   if (notation.length === 2) return 6;
   return notation[2] === 's' ? 4 : 12;
 }
 
-// notation -> fraction of all 1326 combos that are at least as strong,
-// taken at the middle of the hand's own block. AA is ~0.002, 32o is ~0.996.
-const TOP_FRACTION = {};
-let seen = 0;
-for (const notation of ORDER) {
-  const combos = combosOf(notation);
-  TOP_FRACTION[notation] = (seen + combos / 2) / 1326;
-  seen += combos;
+// notation -> fraction of all 1326 combos that rank at least as high, taken at
+// the middle of the hand's own block. AA is ~0.002, the last hand ~0.996.
+function fractions(order) {
+  const result = {};
+  let seen = 0;
+  for (const notation of order) {
+    const combos = combosOf(notation);
+    result[notation] = (seen + combos / 2) / 1326;
+    seen += combos;
+  }
+  return result;
 }
 
-function topFraction(notation) {
-  return TOP_FRACTION[notation] ?? 1;
-}
+const TOP_FRACTION = fractions(ORDER);
+const PLAY_FRACTION = fractions(PLAY_ORDER);
 
-module.exports = { ORDER, topFraction };
+/** Place by raw strength, for when the money goes in before the flop. */
+const topFraction = notation => TOP_FRACTION[notation] ?? 1;
+/** Place by how well a hand plays when there are bets still to come. */
+const playFraction = notation => PLAY_FRACTION[notation] ?? 1;
+
+module.exports = { ORDER, PLAY_ORDER, topFraction, playFraction };

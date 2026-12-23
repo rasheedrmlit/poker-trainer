@@ -6,6 +6,7 @@ const PATHS = {
   share: 'M9 14l6-4M9 10l6 4M9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
   panelLeft: 'M4 5h16v14H4zM10 5v14',
   panelRight: 'M4 5h16v14H4zM14 5v14',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
   chevron: 'M9 6l6 6-6 6',
   chart: 'M4 4h16v16H4zM4 12h16M12 4v16',
   book: 'M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14',

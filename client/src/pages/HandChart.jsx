@@ -30,7 +30,7 @@ export default function HandChart() {
       {/* Header */}
       <div className="bg-gray-900/90 border-b border-gray-800 px-4 py-3 flex items-center gap-3 shrink-0">
         <button
-          onClick={() => navigate('/')}
+          onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))}
           aria-label="Back"
           className="w-8 h-8 flex items-center justify-center rounded-lg bg-gray-800 text-gray-400 active:bg-gray-700"
         ><Icon name="back" />
