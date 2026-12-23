@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "start": "npx http-server -c-1 ."
+    "start": "npx http-server -c-1 .",
+    "sculpt": "node tools/bake.mjs"
   }
 }

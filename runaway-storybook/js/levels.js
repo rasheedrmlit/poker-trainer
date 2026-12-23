@@ -24,7 +24,7 @@ class Builder {
 }
 
 function woods() {
-  const b = new Builder(186, { theme: 'woods', name: 'The Whispering Wood', intro: 'Grandma Rose’s storybook fell open, and everything inside climbed out.' });
+  const b = new Builder(186, { theme: 'woods', name: 'The Whispering Wood', intro: 'The seal on Grandma Rose’s grimoire is broken. Its creatures are loose.' });
   b.ground(0, 26, 3).row(9, 3, 4).box(14, 6).brick(17, 6).box(18, 6, 'heart').brick(19, 6).foe('slime', 21);
   b.ground(29, 44, 3).arc(25, 4, 5).foe('goblin', 36).ground(38, 44, 5).row(39, 5, 4);
   b.ground(47, 60, 4).arc(43, 6, 5).foe('goblin', 52).foe('slime', 57);

@@ -26,7 +26,12 @@ export function addRim(m, strength = 0.5, tint = 0xffe9c8) {
   };
   return m;
 }
-export const clay = addRim(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0 }), 0.75);
+const ramp = (() => { // light falls in clean steps
+  const d = new Uint8Array(64); for (let i = 0; i < 64; i++) { const x = i / 63, s = (a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }; d[i] = 95 + s(0.5, 0.56) * 100 + s(0.8, 0.86) * 60; }
+  const t = new THREE.DataTexture(d, 64, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+})();
+export const cel = (o = {}, rim = 0.35, tint) => addRim(new THREE.MeshToonMaterial({ gradientMap: ramp, ...o }), rim, tint);
+export const clay = cel({ vertexColors: true });
 export const shiny = addRim(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.35 }), 0.5);
 export const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 

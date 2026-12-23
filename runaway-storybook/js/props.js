@@ -1,6 +1,6 @@
 // Things you find along the way: books, stars, blocks, lanterns, portals.
 import * as THREE from 'three';
-import { sph, dome, box, cap, cone, cyl, tor, mesh, joint, halo, clay, shiny, glow, addRim } from './kit.js';
+import { sph, dome, box, cap, cone, cyl, tor, mesh, joint, halo, clay, shiny, glow, addRim, cel } from './kit.js';
 const PI = Math.PI;
 
 export function starGeo(R, r, d) {
@@ -15,23 +15,22 @@ function heartGeo(k) {
   const g = new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.1, bevelSegments: 4, curveSegments: 12 }); g.translate(0, 0, -0.08); g.scale(k, k, k); return g;
 }
 
-const goldMat = addRim(new THREE.MeshStandardMaterial({ color: 0xffc71f, roughness: 0.22, metalness: 0.55, emissive: 0xff9a00, emissiveIntensity: 0.38 }), 0.9);
+const goldMat = cel({ color: 0xffc322, emissive: 0xff9a00, emissiveIntensity: 0.3 }, 1.1);
 let star;
 export function makeStar() { star ||= starGeo(0.27, 0.135, 0.08); const m = new THREE.Mesh(star, goldMat); m.castShadow = true; return m; }
 
-const COVERS = [0xc8383f, 0x2f6fc4, 0x2a9470, 0x8a48b8, 0xe0872a];
+const COVERS = [0x6b2338, 0x25456f, 0x1f5b52, 0x4b2b70, 0x6a3f22];
 export function makeBook(w, i = 0, flying = false) {
-  const c = COVERS[i % COVERS.length], h = 0.5, d = 2.1, dk = new THREE.Color(c).multiplyScalar(0.68).getHex();
+  const c = COVERS[i % COVERS.length], h = 0.46, d = 2.1, G = 0xe8b04a, dk = new THREE.Color(c).multiplyScalar(0.6).getHex(), X = w / 2, Z = d / 2;
   const g = joint([0, 0, 0], mesh([
-    [box(w, 0.1, d, 0.045), c, [0, -0.05, 0]], [box(w, 0.1, d, 0.045), c, [0, -h + 0.05, 0]],
-    [box(0.13, h, d, 0.06), dk, [-w / 2 + 0.06, -h / 2, 0]],
-    [box(w - 0.2, h - 0.17, d - 0.14, 0.02), 0xfff0cc, [0.03, -h / 2, 0]],
-    ...[0, 1, 2, 3].map((k) => [box(w - 0.2, 0.012, 0.01, 0.003), 0xd8bd8a, [0.03, -0.14 - k * 0.072, d / 2 - 0.064]]),
-    [box(w * 0.5, 0.012, d * 0.45, 0.005), 0xffd467, [0, 0.0, 0]], [box(0.16, 0.34, 0.03, 0.01), 0xd8343c, [w * 0.28, -0.5, d / 2 - 0.05]],
-  ]));
+    [box(w, 0.085, d, 0.035), c, [0, -0.0425, 0]], [box(w, 0.085, d, 0.035), c, [0, -h + 0.0425, 0]], [box(0.12, h, d, 0.055), dk, [-X + 0.05, -h / 2, 0]],
+    [box(w - 0.2, h - 0.15, d - 0.16, 0.015), 0xe9d3a0, [0.02, -h / 2, 0]], ...[0, 1, 2, 3, 4].map((k) => [box(w - 0.2, 0.007, 0.01, 0.002), 0xa88650, [0.02, -0.125 - k * 0.052, Z - 0.076]]),
+    ...[-1, 1].flatMap((sx) => [0, 1].map((q) => [box(0.24, 0.1, 0.3, 0.02), G, [sx * (X - 0.1), q ? -h + 0.0425 : -0.0425, Z - 0.13]])), ...[0.3, 0.7].map((q) => [box(0.09, h + 0.02, 0.05, 0.012), G, [-X + w * q, -h / 2, Z - 0.02]]),
+    [box(w - 0.6, 0.008, 0.045, 0.003), G, [0, 0.001, Z - 0.35]], [box(w - 0.6, 0.008, 0.045, 0.003), G, [0, 0.001, -Z + 0.35]],
+  ]), mesh([[tor(0.42, 0.018, 6.2832, 40), 0x8ff0ff, [0, 0.004, 0], [PI / 2, 0, 0]], [tor(0.3, 0.01, 6.2832, 36), 0x8ff0ff, [0, 0.004, 0], [PI / 2, 0, 0]], ...[0, 1, 2].map((k) => [box(0.56, 0.012, 0.018, 0.003), 0x8ff0ff, [0, 0.003, 0], [0, k * 1.047, 0]])], glow, false));
   const wings = [];
   if (flying) for (const s of [-1, 1]) {
-    const f = []; for (let k = 0; k < 4; k++) f.push([cap(0.09 - k * 0.008, 0.62 - k * 0.11, 8), k % 2 ? 0xfff8e6 : 0xf1e2bd, [s * (0.36 - k * 0.03), 0.02 - k * 0.12, 0], [0, 0, -s * (1.0 + k * 0.17)], [1, 1, 0.4]]);
+    const f = []; for (let k = 0; k < 4; k++) f.push([cap(0.09 - k * 0.008, 0.62 - k * 0.11, 8), k % 2 ? 0xffffff : 0xd9e6ff, [s * (0.36 - k * 0.03), 0.02 - k * 0.12, 0], [0, 0, -s * (1.0 + k * 0.17)], [1, 1, 0.4]]);
     const w1 = joint([s * w / 2, -0.12, 0.2], mesh(f)); wings.push(w1); g.add(w1);
   }
   return { root: g, update(t) { wings.forEach((o, k) => { o.rotation.z = (k ? 1 : -1) * (Math.sin(t * 8 + i) * 0.45 + 0.1); }); } };
@@ -45,7 +44,7 @@ let sg;
 export function makeMystery() {
   sg ||= starGeo(0.24, 0.12, 0.03);
   const root = joint([0, 0, 0], mesh([[box(0.98, 0.98, 0.98, 0.13, 4), 0xffbe1a], ...[-1, 1].flatMap((x) => [-1, 1].map((y) => [sph(0.06, 8, 6), 0xd98200, [x * 0.35, y * 0.35, 0.48]]))]),
-    mesh([[sg, 0xffffff, [0, 0, 0.49]], [sg, 0xffffff, [0.49, 0, 0], [0, PI / 2, 0]], [sg, 0xffffff, [-0.49, 0, 0], [0, PI / 2, 0]]], glow, false));
+    mesh([[sg, 0xffffff, [0, 0, 0.49]]], glow, false));
   return root;
 }
 export const makeUsed = () => mesh([[box(0.96, 0.96, 0.96, 0.13, 4), 0x9c7650], ...[-1, 1].flatMap((x) => [-1, 1].map((y) => [sph(0.06, 8, 6), 0x6e4e30, [x * 0.35, y * 0.35, 0.47]]))]);
@@ -84,7 +83,7 @@ export function makeSpring(theme) {
 }
 
 export function makePortal() {
-  const leaf = (s) => { const g = joint([0, 0, 0], mesh([[box(1.75, 2.75, 0.14, 0.06), 0x6a2a8c, [s * 0.9, 1.55, -0.08]], [box(1.6, 2.55, 0.16, 0.04), 0xfff1cf, [s * 0.84, 1.55, 0.05]], ...[0, 1, 2, 3].map((i) => [sph(0.09, 10, 8), 0xffc42e, [s * (i % 2 ? 0.12 : 1.7), i < 2 ? 2.86 : 0.25, 0.0]])]), mesh([...Array(8)].map((_, i) => [box(i % 4 === 3 ? 0.7 : 1.15, 0.045, 0.012, 0.004), 0xe0c48c, [s * 0.88 - (i % 4 === 3 ? 0.2 : 0), 2.5 - i * 0.26, 0.135]]), clay, false)); g.rotation.y = -s * 0.32; return g; };
+  const leaf = (s) => { const g = joint([0, 0, 0], mesh([[box(1.75, 2.75, 0.14, 0.06), 0x2a1838, [s * 0.9, 1.55, -0.08]], [box(1.6, 2.55, 0.16, 0.04), 0xcdb386, [s * 0.84, 1.55, 0.05]], ...[0, 1, 2, 3].map((i) => [box(0.34, 0.34, 0.2, 0.03), 0xd9a038, [s * (i % 2 ? 0.2 : 1.63), i < 2 ? 2.78 : 0.32, -0.07]])]), mesh([[tor(0.52, 0.022, 6.2832, 48), 0x8a3cff, [s * 0.86, 1.72, 0.135]], [tor(0.4, 0.012, 6.2832, 44), 0xb98aff, [s * 0.86, 1.72, 0.135]], ...[0, 1, 2].map((i) => [box(0.7, 0.022, 0.012, 0.004), 0xb98aff, [s * 0.86, 1.72, 0.135], [0, 0, i * 1.047 + 0.52]]), ...[...Array(24)].map((_, i) => [box(0.05 + (i * 7 % 3) * 0.018, 0.05, 0.012, 0.004), 0x8a5cff, [s * 0.86 - 0.49 + (i % 8) * 0.14, i < 8 ? 2.52 : i < 16 ? 0.84 : 0.66, 0.135], [0, 0, (i * 5 % 4) * 0.4]])], glow, false)); g.rotation.y = -s * 0.32; return g; };
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, k: { value: 0 } },
     vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: `varying vec2 v; uniform float t,k; void main(){ float r=length(v*vec2(1.,.92)); float a=atan(v.y,v.x);
@@ -93,7 +92,7 @@ export function makePortal() {
       gl_FragColor=vec4(c*1.25,k*smoothstep(1.,.72,r)); 
       #include <colorspace_fragment>
     }` });
-  const swirl = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.9), mat); swirl.position.set(0, 1.6, 0.32);
+  const swirl = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.9), mat); swirl.position.set(0, 1.6, 0.72);
   const h = halo(0xffd0ff, 7, 0); h.position.set(0, 1.6, 0.1);
   const root = joint([0, 0, 0], leaf(1), leaf(-1), swirl, h); root.position.z = -0.9; let k = 0;
   return { root, update(open, t, dt) { k += ((open ? 1 : 0) - k) * (1 - Math.exp(-dt * 2.5)); mat.uniforms.t.value = t; mat.uniforms.k.value = k; swirl.scale.setScalar(0.4 + k * 0.6); h.material.opacity = k * (0.5 + Math.sin(t * 3) * 0.08); } };

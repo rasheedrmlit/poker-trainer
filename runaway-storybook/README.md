@@ -23,7 +23,10 @@ On phones and tablets, touch buttons appear on their own.
 
 - `js/sim.js`: all game rules (movement, creatures, the dragon). No drawing, runs in Node.
 - `js/levels.js`: the three chapters. Speeds and jump height are constants at the top of `sim.js`.
-- `js/hero.js`, `js/creatures.js`, `js/props.js`, `js/scenery.js`: the 3D models and worlds.
+- `tools/hero.mjs`, `tools/foes.mjs`: Malik and the creatures, sculpted as smooth blended surfaces with skeletons.
+- `js/models/`: the baked meshes. Generated; after changing a sculpt run `npm run sculpt` (or `node tools/bake.mjs goblin` for one).
+- `js/toon.js`: anime shading, ink outlines, scarf and cape cloth. `js/faces.js`: the drawn faces and expressions.
+- `js/hero.js`, `js/creatures.js`: how each figure moves. `js/props.js`, `js/scenery.js`: items and the three worlds.
 - `js/view.js`: camera, lighting, particles. `js/audio.js`: effects and music.
 - `vendor/`: three.js r180 (MIT).
 

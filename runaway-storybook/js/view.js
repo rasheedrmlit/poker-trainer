@@ -6,6 +6,8 @@ import { makeHero } from './hero.js';
 import { makeCreature } from './creatures.js';
 import * as P from './props.js';
 import { buildScenery, THEMES } from './scenery.js';
+import { clay } from './kit.js';
+import { light, setMood } from './toon.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FOV = 34;
@@ -27,9 +29,9 @@ export class View {
 
   resize() {
     const w = innerWidth, h = innerHeight; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.4, 2][this.quality])); this.r.setSize(w, h, false);
-    this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+    light.px.value = 2 / h; this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
     // keep a playable width in view on tall phones
-    const half = Math.tan(FOV * Math.PI / 360); this.dist = Math.min(27, Math.max(16.8, 6.2 / (half * this.cam.aspect)));
+    const half = Math.tan(FOV * Math.PI / 360); this.dist = Math.min(27, Math.max(15.2, 6.0 / (half * this.cam.aspect)));
   }
 
   // Steps resolution down if a device can't keep up.
@@ -37,24 +39,25 @@ export class View {
 
   makeParticles() {
     this.N = 320; this.pi = 0; this.parts = [...Array(this.N)].map(() => ({ life: 0 }));
-    this.pm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ emissive: 0x333333 }), this.N); this.pm.frustumCulled = false; this.pm.setColorAt(0, new THREE.Color(1, 1, 1)); this.scene.add(this.pm);
+    this.pm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), this.N); this.pm.frustumCulled = false; this.pm.setColorAt(0, new THREE.Color(1, 1, 1)); this.scene.add(this.pm);
     this.sm = new THREE.InstancedMesh(P.starGeo(1, 0.5, 0.3), new THREE.MeshBasicMaterial({ toneMapped: false }), this.N); this.sm.frustumCulled = false; this.sm.setColorAt(0, new THREE.Color(1, 1, 1)); this.scene.add(this.sm);
+    this.cm = new THREE.InstancedMesh(new THREE.BoxGeometry(1.7, 1.1, 1.2), clay.clone(), this.N); this.cm.material.vertexColors = false; this.cm.frustumCulled = false; this.cm.setColorAt(0, new THREE.Color(1, 1, 1)); this.scene.add(this.cm);
     this.rings = [...Array(8)].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 40), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false })); m.visible = false; m.life = 0; this.scene.add(m); return m; });
     // drifting pages, motes or embers
     const n = 90; this.dust = [...Array(n)].map((_, i) => ({ x: Math.random() * 40, y: Math.random() * 16, z: -7 + Math.random() * 9, s: 0.5 + Math.random(), p: i }));
     this.dm = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.16, 0.12), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0.85, fog: false }), n); this.dm.frustumCulled = false; this.scene.add(this.dm);
   }
-  burst(x, y, n, { color = [0xffffff], speed = 5, size = 0.16, life = 0.6, grav = 14, up = 2, star = false, z = 0.4 } = {}) {
+  burst(x, y, n, { color = [0xffffff], speed = 5, size = 0.16, life = 0.6, grav = 14, up = 2, star = false, chunk = false, z = 0.4 } = {}) {
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = speed * (0.4 + Math.random() * 0.6), q = this.parts[this.pi++ % this.N];
-      Object.assign(q, { x, y, z: z + (Math.random() - 0.5) * 0.6, vx: Math.cos(a) * v, vy: Math.sin(a) * v + up, vz: (Math.random() - 0.3) * v * 0.5, life, max: life, size: size * (0.6 + Math.random() * 0.8), grav, star, spin: Math.random() * 8 - 4, c: new THREE.Color(color[(Math.random() * color.length) | 0]) }); }
+      Object.assign(q, { x, y, z: z + (Math.random() - 0.5) * 0.6, vx: Math.cos(a) * v, vy: Math.sin(a) * v + up, vz: (Math.random() - 0.3) * v * 0.5, life, max: life, size: size * (0.6 + Math.random() * 0.8), grav, kind: chunk ? 2 : star ? 1 : 0, spin: Math.random() * 8 - 4, c: new THREE.Color(color[(Math.random() * color.length) | 0]) }); }
   }
   ring(x, y, color, size = 2, flat = false) { const m = this.rings.find((q) => q.life <= 0) || this.rings[0]; m.life = 1; m.size = size; m.material.color.set(color); m.position.set(x, y, flat ? 0 : 0.6); m.rotation.x = flat ? -Math.PI / 2 : 0; m.visible = true; }
 
   load(world, theme) {
-    if (this.level) { this.scene.remove(this.level); const keep = new Set(); this.scene.traverse((o) => { if (o.geometry) keep.add(o.geometry); }); this.level.traverse((o) => { if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose(); }); }
+    if (this.level) { this.scene.remove(this.level); const keep = new Set(); this.scene.traverse((o) => { if (o.geometry) keep.add(o.geometry); }); this.level.traverse((o) => { if (o.geometry && !keep.has(o.geometry) && !o.geometry.userData.shared && !o.isSkinnedMesh) o.geometry.dispose(); }); }
     this.world = world; this.theme = theme; const TH = THEMES[theme], L = this.level = new THREE.Group(); this.scene.add(L);
     this.scenery = buildScenery(world, theme); L.add(this.scenery.group, this.scenery.sky);
-    this.scene.fog = new THREE.Fog(TH.fog, TH.near + 6, TH.far); this.scene.background = new THREE.Color(TH.sky[2]);
+    setMood(TH.mood); this.scene.fog = new THREE.Fog(TH.fog, TH.near + 6, TH.far); this.scene.background = new THREE.Color(TH.sky[2]);
     this.sun.color.set(TH.sun); this.sun.intensity = TH.sunI; this.hemi.color.set(TH.hemi[0]); this.hemi.groundColor.set(TH.hemi[1]); this.hemi.intensity = TH.hemi[2];
     this.dm.material.color.set(TH.dust); this.dm.material.blending = theme === 'woods' ? THREE.NormalBlending : THREE.AdditiveBlending;
     const D = this.dyn = new THREE.Group(); L.add(D);
@@ -75,9 +78,9 @@ export class View {
   // Cast photo for the title screen.
   stage(on) {
     if (this.cast) { this.scene.remove(this.cast.g); this.cast = null; } this.dyn.visible = !on; this.staged = on; if (!on) return;
-    const g = new THREE.Group(), list = [], add = (type, x, y, z, dir, s = 1) => { const m = makeCreature(type), h = joint([x, y, z], m.root); h.scale.setScalar(s); g.add(h); list.push({ m, h, y, e: { id: list.length * 2, dir, t: 0, vx: type === 'goblin' ? 2 : 0, mode: 'walk', modeT: 0, ground: true, inv: 0 } }); };
+    const g = new THREE.Group(), list = [], add = (type, x, y, z, dir, s = 1) => { const m = makeCreature(type), h = joint([x, y, z], m.root); if (m.extras) m.root.add(...m.extras); h.scale.setScalar(s); g.add(h); list.push({ m, h, y, e: { id: list.length * 2, dir, t: 0, vx: type === 'goblin' ? 2 : 0, mode: 'walk', modeT: 0, ground: true, inv: 0 } }); };
     const book = P.makePortal(); book.root.position.set(11.4, 3, -2.4); book.root.scale.setScalar(1.25); g.add(book.root);
-    add('goblin', 10.0, 3, -0.4, -1, 1.05); add('slime', 8.6, 3, -1.7, -1, 0.9); add('skeleton', 11.7, 3, -0.9, -1, 1); add('bat', 9.3, 5.6, -1.4, -1, 1.05); add('bat', 13.4, 5.3, -1.8, -1, 0.9); add('orc', 13.3, 3, -1.3, -1, 0.95);
+    add('goblin', 10.0, 3, -0.4, -1, 1.05); add('slime', 8.6, 3, -1.7, -1, 0.9); add('skeleton', 11.6, 3, -0.7, -0.8, 1); add('bat', 9.3, 5.6, -1.4, -1, 1.05); add('bat', 13.4, 5.3, -1.8, -1, 0.9); add('orc', 13.3, 3, -1.3, -1, 0.95);
     this.cast = { g, list, book }; this.scene.add(g);
   }
 
@@ -85,13 +88,13 @@ export class View {
     const w = this.world, p = w.p; this.scenery.update(t);
     if (this.staged) {
       this.cast.book.update(true, t, dt); for (const c of this.cast.list) { c.e.t += dt; c.m.update(c.e, t, dt); if (c.y > 4) c.h.position.y = c.y + Math.sin(t * 2 + c.e.id) * 0.2; }
-      const tp = this.tp ||= { ...p, vx: 0, vy: 0, ground: true, dir: 0.35, yo: null, hurtT: 0, inv: 0, comet: true }; tp.x = 7.1; tp.y = 3; this.hero.update(tp, t, dt, null); this.hero.root.position.z = 2.6; this.hero.root.scale.multiplyScalar(1.15);
+      const tp = this.tp ||= { ...p, vx: 0, vy: 0, ground: true, dir: 0.42, yo: null, hurtT: 0, inv: 0, comet: true, pose: 1, z: 1.15, scale: 1.3 }; tp.x = 7.15; tp.y = 3; this.hero.update(tp, t, dt, null);
     } else this.sync(w, t, dt);
 
     // particles
     const o = this.tmp ||= new THREE.Object3D(); const zero = this.z0 ||= new THREE.Matrix4().makeScale(0, 0, 0);
-    this.parts.forEach((q, i) => { if (q.life > 0) { q.life -= dt; q.vy -= q.grav * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; o.position.set(q.x, q.y, q.z); o.rotation.set(0, 0, q.spin * q.life * 3); o.scale.setScalar(Math.max(0, q.size * Math.min(1, q.life / q.max * 1.6))); o.updateMatrix(); this.pm.setMatrixAt(i, q.star ? zero : o.matrix); this.sm.setMatrixAt(i, q.star ? o.matrix : zero); (q.star ? this.sm : this.pm).setColorAt(i, q.c); } else { this.pm.setMatrixAt(i, zero); this.sm.setMatrixAt(i, zero); } });
-    for (const m of [this.pm, this.sm]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+    const MS = [this.pm, this.sm, this.cm]; this.parts.forEach((q, i) => { if (q.life > 0) { q.life -= dt; q.vy -= q.grav * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; o.position.set(q.x, q.y, q.z); o.rotation.set(q.kind === 2 ? q.spin * q.life * 2 : 0, 0, q.spin * q.life * 3); o.scale.setScalar(Math.max(0, q.size * Math.min(1, q.life / q.max * 1.6))); o.updateMatrix(); MS.forEach((m, k) => m.setMatrixAt(i, k === q.kind ? o.matrix : zero)); MS[q.kind].setColorAt(i, q.c); } else MS.forEach((m) => m.setMatrixAt(i, zero)); });
+    const live = this.parts.some((q) => q.life > 0); for (const m of MS) { m.count = live ? this.N : 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
     for (const m of this.rings) if (m.life > 0) { m.life -= dt * 2.6; m.scale.setScalar(m.size * (1 - m.life * m.life * 0.85)); m.material.opacity = Math.max(0, m.life) * 0.8; m.visible = m.life > 0; }
     const up = this.theme === 'keep' ? 1.1 : this.theme === 'caves' ? 0.25 : -0.5;
     this.dust.forEach((d, i) => { d.y += up * d.s * dt; d.x += Math.sin(t * 0.8 + d.p) * dt * 0.5 - dt * 0.35; const wx = (v, a, b) => a + ((((v - a) % (b - a)) + (b - a)) % (b - a)); d.x = wx(d.x, this.look.x - 20, this.look.x + 20); d.y = wx(d.y, this.look.y - 8, this.look.y + 9); o.position.set(d.x, d.y, d.z); o.rotation.set(t * d.s + d.p, t * 0.7 + d.p, d.p); o.scale.setScalar(this.theme === 'woods' ? d.s : d.s * 0.45); o.updateMatrix(); this.dm.setMatrixAt(i, o.matrix); }); this.dm.instanceMatrix.needsUpdate = true;
@@ -106,7 +109,7 @@ export class View {
     } else {
       this.lead += (p.dir * 2.6 + p.vx * 0.12 - this.lead) * (1 - Math.exp(-dt * 2));
       if (p.ground || p.y < this.baseY || p.y > this.baseY + 4) this.baseY += (p.y - this.baseY) * (1 - Math.exp(-dt * (p.y < this.baseY ? 7 : 4)));
-      let tx = p.x + this.lead, ty = Math.max(5.1, this.baseY + 2.35), D = this.dist;
+      let tx = p.x + this.lead, ty = Math.max(4.9, this.baseY + 2.2), D = this.dist;
       if (a) { const half = Math.tan(FOV * Math.PI / 360) * c.aspect * this.zoom; tx = half * 2 < a.x1 - a.x0 ? Math.max(a.x0 + half - 1, Math.min(a.x1 - half + 1, p.x * 0.6 + a.mid * 0.4)) : a.mid; ty = a.floor + 3.7; if (c.aspect > 1.2) D = Math.max(D, Math.min(23, 11.4 / (Math.tan(FOV * Math.PI / 360) * c.aspect))); }
       if (w.state === 'won') { tx = p.x; ty = p.y + 1.7; D = this.dist * 0.6; }
       if (w.state === 'dying') { tx = this.look.x; ty = this.look.y; }
@@ -130,7 +133,7 @@ export class View {
     if (this.portal) { this.portal.root.visible = w.goal.open || !w.arena; this.portal.update(w.goal.open, t, dt); if (w.goal.open && near(w.goal.x) && Math.random() < dt * 14) this.burst(w.goal.x + (Math.random() - 0.5) * 2, w.goal.y + 0.4 + Math.random() * 2, 1, { color: [0xffe27a, 0xff9ae0, 0x8fd8ff], speed: 0.6, size: 0.12, life: 1.1, grav: -2, star: true }); }
     for (const b of this.blocks.values()) { b.t += dt; const k = b.t < 0.3 ? Math.sin(b.t / 0.3 * Math.PI) * 0.35 : b.q ? Math.sin(t * 3 + b.m.position.x) * 0.02 : 0; b.m.position.y = b.y + k; }
     this.track(this.foes, w.enemies, (e) => makeCreature(e.type), (e, m) => {
-      const vis = near(e.x) || e.type === 'dragon'; m.root.visible = vis; if (!vis) return; m.update(e, t, dt); m.root.position.set(e.x, e.y, 0);
+      const vis = near(e.x) || e.type === 'dragon'; m.root.visible = vis; for (const x of m.extras || []) x.visible = vis && !e.dead; if (!vis) return; m.root.position.set(e.x, e.y, 0); m.update(e, t, dt);
       if (e.dead && e.type !== 'dragon') { m.root.rotation.z += dt * 9 * -Math.sign(e.vx || 1); m.root.position.z = Math.min(3, e.deadT * 4); m.root.scale.setScalar(Math.max(0.05, 1 - Math.max(0, e.deadT - 0.6) * 1.6)); }
       if (e.dead && e.type === 'dragon' && Math.random() < dt * 30) this.burst(e.x + (Math.random() - 0.5) * 3, e.y + Math.random() * 3, 2, { color: [0xfff0a0, 0xffffff, 0x7fe8d8], speed: 3, size: 0.25, life: 0.8, grav: -3, star: true });
       if (e.dead && e.type === 'dragon') m.root.scale.setScalar(Math.max(0.01, 1 - Math.max(0, e.deadT - 1.3) * 0.8));
@@ -139,8 +142,8 @@ export class View {
     this.track(this.shots, w.shots, (e) => P.makeShot(e.kind), (e, m) => { m.root.position.set(e.x, e.y, 0.2); if (Math.random() < dt * 40) this.burst(e.x, e.y, 1, { color: e.kind === 'fire' ? [0xff8a20, 0xffd050, 0xd83a10] : [0xffe27a, 0xffffff], speed: 1, size: 0.14, life: 0.4, grav: -2, up: 0, star: e.kind !== 'fire', z: -0.5 }); });
   }
   track(map, list, make, update) {
-    const seen = new Set(); for (const e of list) { let m = map.get(e.id); if (!m) { m = make(e); this.dyn.add(m.root); map.set(e.id, m); } seen.add(e.id); update(e, m); }
-    for (const [id, m] of map) if (!seen.has(id)) { this.dyn.remove(m.root); m.root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); map.delete(id); }
+    const seen = new Set(); for (const e of list) { let m = map.get(e.id); if (!m) { m = make(e); this.dyn.add(m.root, ...(m.extras || [])); map.set(e.id, m); } seen.add(e.id); update(e, m); }
+    for (const [id, m] of map) if (!seen.has(id)) { this.dyn.remove(m.root, ...(m.extras || [])); if (m.dispose) m.dispose(); else m.root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); map.delete(id); }
   }
 
   on(e) {
@@ -158,12 +161,12 @@ export class View {
       clang: () => { this.burst(x, y, 10, { color: [0xffffff, 0xffe27a], speed: 6, size: 0.12, life: 0.3, star: true }); this.shake = 0.06; },
       puff: () => this.burst(x, y, 10, { color: [0xffa040, 0xfff0a0, 0x807080], speed: 3, size: 0.18, life: 0.4, grav: -2 }),
       hurt: () => { this.burst(x, y, 12, { color: [0xff5a5a, 0xffffff], speed: 5, size: 0.17, life: 0.5, star: true }); this.shake = 0.28; },
-      die: () => { this.shake = 0.35; if (y < 1.2) this.burst(x, 0.3, 26, { color: this.theme === 'keep' || y > 0 ? [0xff7a20, 0xffd050] : [0x7fe0ea, 0xffffff], speed: 5, size: 0.24, life: 0.9, up: 8 }); },
+      die: () => { this.shake = 0.35; if (y < 1.2) this.burst(x, 0.3, 26, { color: this.theme === 'keep' || this.world.tile(Math.floor(x), 0) === T.LAVA ? [0xff7a20, 0xffd050] : [0x7fe0ea, 0xffffff], speed: 5, size: 0.24, life: 0.9, up: 8 }); },
       respawn: () => { this.snap(); this.ring(x, y + 0.8, 0xffe27a, 2.5); this.burst(x, y + 0.8, 18, { color: [0xffe27a, 0xffffff], star: true, grav: 0, up: 0 }); },
       checkpoint: () => { this.ring(x + 0.4, y + 2, 0xffc860, 3); this.burst(x + 0.4, y + 2, 20, { color: [0xffc860, 0xfff0c0], speed: 5, star: true, grav: 4 }); },
       spring: () => { this.ring(x, y + 0.6, 0xffffff, 2, true); this.shake = 0.05; },
       bump: () => { const k = e.tx + ',' + e.ty, b = this.blocks.get(k); if (!b) return; const m = P.makeUsed(); m.position.copy(b.m.position); this.dyn.remove(b.m); this.dyn.add(m); this.blocks.set(k, { m, t: 0, y: b.y }); },
-      break: () => { const k = e.tx + ',' + e.ty, b = this.blocks.get(k); if (b) { this.dyn.remove(b.m); this.blocks.delete(k); } this.burst(x, y, 14, { color: this.theme === 'caves' ? [0x6a78c8, 0x3a4588] : this.theme === 'keep' ? [0xa8768a, 0x5a3a50] : [0xe8804e, 0xa84a28], speed: 6, size: 0.2, life: 0.8, grav: 24, up: 4 }); this.shake = 0.09; },
+      break: () => { const k = e.tx + ',' + e.ty, b = this.blocks.get(k); if (b) { this.dyn.remove(b.m); this.blocks.delete(k); } this.burst(x, y, 14, { color: this.theme === 'caves' ? [0x6a78c8, 0x3a4588] : this.theme === 'keep' ? [0xa8768a, 0x5a3a50] : [0xe8804e, 0xa84a28], speed: 5, size: 0.15, life: 0.8, grav: 24, up: 4, chunk: true }); this.shake = 0.09; },
       bosshit: () => { this.ring(x, y, 0xffffff, 3.5); this.burst(x, y, 24, { color: [0xffe27a, 0xffffff, 0x159a8c], speed: 8, size: 0.24, life: 0.6, star: true }); this.shake = 0.3; },
       roar: () => { this.shake = 0.4; this.ring(x, y + 2.8, 0xffb060, 6); }, slam: () => { this.shake = 0.4; this.burst(x, y + 0.1, 26, { color: [0xc9a2b8, 0x856080], speed: 6, size: 0.3, life: 0.6, grav: 2, up: 1 }); this.ring(x, y + 0.1, 0xffe0c0, 4.5, true); },
       bossdead: () => { this.shake = 0.7; for (let i = 0; i < 3; i++) this.ring(x, y + i * 0.6, [0xffffff, 0xffe27a, 0x7fe8d8][i], 4 + i * 2); this.burst(x, y, 70, { color: [0xffe27a, 0xffffff, 0xff9ae0, 0x7fe8d8], speed: 11, size: 0.3, life: 1.5, grav: 6, star: true }); },
