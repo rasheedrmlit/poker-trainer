@@ -1,0 +1,62 @@
+// All sound is synthesised: no audio files. Music is a small step sequencer.
+let ac, master, music, fx, noise, timer = 0, song = null, step = 0, next = 0, muted = false;
+const hz = (n) => 440 * 2 ** ((n - 69) / 12);
+
+export function unlock() {
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.connect(ac.destination);
+  master = ac.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(comp);
+  music = ac.createGain(); music.gain.value = 0.42; music.connect(master); fx = ac.createGain(); fx.gain.value = 0.7; fx.connect(master);
+  noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  if (song) next = ac.currentTime + 0.1;
+}
+export function setMuted(m) { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.8, ac.currentTime, 0.02); }
+export function hush(q) { if (music) music.gain.setTargetAtTime(q ? 0.12 : 0.42, ac.currentTime, 0.1); }
+
+function tone(f0, f1, dur, { type = 'square', vol = 0.2, at = 0, out = fx, attack = 0.004, cut = 0 } = {}) {
+  if (!ac) return; const t = Math.max(ac.currentTime, at || ac.currentTime), o = ac.createOscillator(), g = ac.createGain(); o.type = type;
+  o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  let n = o; if (cut) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; o.connect(f); n = f; } n.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.02);
+}
+function hiss(dur, { vol = 0.2, at = 0, freq = 2000, type = 'lowpass', to = 0, out = fx } = {}) {
+  if (!ac) return; const t = Math.max(ac.currentTime, at || ac.currentTime), s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; s.loop = true; f.type = type; f.frequency.setValueAtTime(freq, t); if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+}
+const tune = (notes, gap, o = {}) => { if (ac) notes.forEach((n, i) => tone(hz(n), hz(n), o.len || gap * 1.8, { type: 'triangle', vol: 0.26, ...o, at: ac.currentTime + i * gap })); };
+let chain = 0, chainT = 0;
+const FX = {
+  jump: () => tone(300, 680, 0.17, { type: 'triangle', vol: 0.3 }), land: () => hiss(0.07, { vol: 0.1, freq: 700 }),
+  throw: () => { tone(900, 420, 0.18, { type: 'sine', vol: 0.13 }); hiss(0.2, { vol: 0.1, freq: 1200, to: 4200, type: 'bandpass' }); },
+  coin: () => { const n = ac?.currentTime || 0; chain = n - chainT < 0.6 ? Math.min(chain + 1, 9) : 0; chainT = n; const k = 83 + [0, 2, 4, 7, 9, 12, 14, 16, 19, 21][chain]; tune([k, k + 5], 0.055, { vol: 0.17, len: 0.16 }); },
+  page: () => tune([72, 76, 79, 84, 88, 91], 0.075, { vol: 0.26, len: 0.4 }), life: () => tune([76, 79, 88, 84, 86, 91], 0.09), power: () => tune([67, 71, 74, 79, 83], 0.06, { type: 'square', vol: 0.12 }),
+  stomp: () => { tone(340, 90, 0.14, { vol: 0.25, type: 'triangle' }); hiss(0.08, { vol: 0.25, freq: 1500 }); }, kill: () => tone(560, 130, 0.24, { type: 'sawtooth', vol: 0.12, cut: 1800 }),
+  hit: () => tone(220, 110, 0.13, { vol: 0.16 }), bones: () => [0, 1, 2, 3].forEach((i) => tone(900 - i * 130, 700, 0.05, { vol: 0.12, at: (ac?.currentTime || 0) + i * 0.045 })), clang: () => { tone(1900, 1850, 0.28, { vol: 0.09 }); tone(2670, 2600, 0.22, { vol: 0.07 }); },
+  puff: () => hiss(0.16, { vol: 0.16, freq: 1800, to: 300 }), hurt: () => { tone(420, 140, 0.28, { type: 'sawtooth', vol: 0.2, cut: 1500 }); hiss(0.1, { vol: 0.18, freq: 900 }); }, die: () => tune([72, 71, 67, 64, 60, 55], 0.12, { vol: 0.26 }), over: () => tune([64, 62, 60, 55], 0.24, { len: 0.6 }),
+  respawn: () => tune([60, 67, 72], 0.08, { vol: 0.2 }), checkpoint: () => tune([67, 72, 76, 79], 0.09, { vol: 0.24, len: 0.4 }), spring: () => tone(170, 900, 0.32, { type: 'triangle', vol: 0.32 }), bump: () => tone(200, 320, 0.09, { vol: 0.18 }), thud: () => tone(130, 80, 0.08, { vol: 0.2 }),
+  break: () => { hiss(0.2, { vol: 0.35, freq: 2600, to: 300 }); tone(180, 60, 0.12, { vol: 0.2 }); }, roar: () => { tone(150, 48, 1.1, { type: 'sawtooth', vol: 0.32, cut: 700, attack: 0.08 }); tone(97, 40, 1.2, { type: 'square', vol: 0.2, cut: 500, attack: 0.1 }); hiss(1.1, { vol: 0.3, freq: 900, to: 200 }); },
+  fire: () => hiss(0.4, { vol: 0.25, freq: 500, to: 1800, type: 'bandpass' }), flap: () => hiss(0.35, { vol: 0.25, freq: 400, to: 150 }), slam: () => { tone(110, 30, 0.45, { type: 'sine', vol: 0.6 }); hiss(0.3, { vol: 0.35, freq: 500 }); }, bosshit: () => { tone(500, 90, 0.35, { type: 'sawtooth', vol: 0.24, cut: 1800 }); hiss(0.15, { vol: 0.3, freq: 2400 }); },
+  bossdead: () => { FX.roar(); tune([60, 64, 67, 72, 76, 79, 84], 0.12, { len: 0.5 }); }, win: () => tune([67, 72, 76, 79, 76, 79, 84], 0.11, { len: 0.42, vol: 0.28 }), tap: () => tune([79, 84], 0.05, { vol: 0.16, len: 0.12 }),
+};
+export const play = (name) => { if (ac) FX[name]?.(); };
+
+// chords as semitone roots, melody in scale steps over 32 sixteenths; '.' rests
+const SONGS = {
+  woods: { bpm: 112, swing: 0.16, root: 60, chords: [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14]], lead: ['4.5.7...9.7.5.4.2.4.5...4.......', '9.7.9...c.b.9.7.5.7.9...7.......'], drum: ['k..k..k.k..k....', '....s.......s..s', 'h.hhh.hhh.hhh.hh'], voice: 'triangle' },
+  caves: { bpm: 92, swing: 0.2, root: 57, chords: [[0, 3, 7], [8, 12, 15], [3, 7, 10], [10, 14, 17]], lead: ['c...a.7...5...7.3...5.7.........', '7...a.c...e...c.a...7.5.........'], drum: ['k.....k...k.....', '....s.......s...', 'h..hh..hh..hh.hh'], voice: 'sine' },
+  keep: { bpm: 126, swing: 0.08, root: 55, chords: [[0, 3, 7], [0, 3, 7], [8, 12, 15], [7, 11, 14]], lead: ['0.3.7.5.3...2.0.3.5.7...8.7.5.3.', '7.8.a.c.a...8.7.8...7...5.3.2...'], drum: ['k..kk..kk.k.k...', '....s.......s.ss', 'hhh.hhh.hhh.hhhh'], voice: 'sawtooth' },
+  boss: { bpm: 146, swing: 0, root: 52, chords: [[0, 3, 7], [1, 5, 8], [0, 3, 7], [6, 9, 13]], lead: ['0.0.c.0.b.0.8.7.0.0.8.7.6.7.8.b.', 'c.c.b.8.7.8.b.c.d...c...b...8...'], drum: ['k.k.k.k.k.k.kkk.', '....s.......s..s', 'h.h.h.h.h.h.hhhh'], voice: 'sawtooth' },
+};
+export function setSong(name) { if (song === SONGS[name]) return; song = SONGS[name] || null; step = 0; if (ac) next = ac.currentTime + 0.12; timer ||= setInterval(pump, 40); }
+function pump() {
+  if (!ac || !song || ac.state !== 'running') return; if (next < ac.currentTime - 0.3) next = ac.currentTime + 0.05;
+  while (next < ac.currentTime + 0.16) { note(song, step, next); const d = 15 / song.bpm; next += d * (step % 2 ? 1 - song.swing : 1 + song.swing); step++; }
+}
+function note(s, i, at) {
+  const bar = Math.floor(i / 16), b = i % 16, ch = s.chords[bar % 4], o = { at, out: music }, [k, sn, h] = s.drum;
+  if (k[b] === 'k') tone(150, 42, 0.17, { ...o, type: 'sine', vol: 0.75 }); if (sn[b] === 's') { hiss(0.13, { ...o, vol: 0.28, freq: 1900, type: 'highpass' }); tone(220, 140, 0.08, { ...o, type: 'triangle', vol: 0.25 }); } if (h[b] === 'h') hiss(0.035, { ...o, vol: b % 4 === 2 ? 0.13 : 0.07, freq: 7500, type: 'highpass' });
+  if ('k..k..k...k..k..'[b] === 'k') tone(hz(s.root - 24 + ch[0] + (b === 13 ? 7 : 0)), hz(s.root - 24 + ch[0] + (b === 13 ? 7 : 0)), 0.24, { ...o, type: 'square', vol: 0.26, cut: 420 });
+  if (b % 4 === 2 || b === 11) ch.forEach((n) => tone(hz(s.root + n), hz(s.root + n), 0.16, { ...o, type: 'triangle', vol: 0.09 }));
+  if (Math.floor(bar / 4) % 3 !== 2 || s === SONGS.boss) { const c = s.lead[Math.floor(bar / 2) % 2][i % 32]; if (c !== '.') { const n = s.root + 12 + parseInt(c, 16); tone(hz(n), hz(n), 0.27, { ...o, type: s.voice, vol: s.voice === 'sawtooth' ? 0.1 : 0.22, cut: 2400, attack: 0.012 }); } }
+}
