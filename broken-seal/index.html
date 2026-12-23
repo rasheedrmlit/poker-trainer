@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Malik's Runaway Storybook</title>
-<meta name="claude:search" content="A 3D side-scrolling action platformer that plays in the browser. You run, jump, stomp and throw a comet yo-yo as Malik, fighting slimes, goblins, skeletons, orcs and a dragon that escaped a sealed grimoire. Cel-shaded, anime-style characters. Three chapters: a sunny wood, a crystal cave and a castle over lava. Works with keyboard, touch or gamepad; in the spirit of classic Mario-style jump and run games.">
+<title>Malik and the Broken Seal</title>
+<meta name="claude:search" content="Malik and the Broken Seal: a 3D side-scrolling action platformer that plays in the browser. You run, jump, stomp and throw a comet yo-yo as Malik, fighting slimes, goblins, bats, wraiths, imps, skeletons and orcs, plus three bosses: an orc warlord, a skeleton king and a dragon. Cel-shaded, anime-style characters. Ten chapters, from a sunny wood through a marsh, cloud islands, a snow pass, desert ruins and a crypt to a castle over lava. Works with keyboard, touch or gamepad; in the spirit of classic Mario-style jump and run games.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@500;700;800;900&display=swap">
 <style>
@@ -19,19 +19,24 @@ button:hover{filter:brightness(1.05)}button:active{transform:translateY(4px);box
 button:focus-visible{outline:4px solid #fff;outline-offset:3px}
 .main{background:var(--sun);font-size:22px;padding:12px 34px 9px}
 .screen{position:fixed;inset:0;display:none;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
-[data-mode=title] #title,[data-mode=pause] #paused,[data-mode=result] #result,[data-mode=over] #over{display:flex}
+[data-mode=title] #title,[data-mode=chapters] #chapters,[data-mode=pause] #paused,[data-mode=result] #result,[data-mode=over] #over{display:flex}
 
 #title{flex-direction:column;justify-content:center;align-items:flex-start;gap:clamp(12px,2.4vh,22px);padding-left:max(5vw,24px)}
-#title h1{font-size:clamp(44px,7.2vw,104px);color:#fff;text-shadow:var(--out),0 10px 0 rgba(42,21,64,.25);max-width:7.5em;line-height:.92}
-#title h1{transform:rotate(-3deg);transform-origin:0 100%}#title h1 span{display:block;font-size:.6em;color:var(--sun)}
+#title h1{font-size:clamp(56px,10vw,150px);color:#fff;text-shadow:var(--out),0 10px 0 rgba(42,21,64,.25);max-width:7.5em;line-height:.92}
+#title h1{transform:rotate(-3deg);transform-origin:0 100%}#title h1 span{display:block;font-size:.46em;line-height:1;color:var(--sun);margin-top:.12em}
 #title>p{max-width:25em;font-size:clamp(16px,1.5vw,20px);background:var(--paper);border:3px solid var(--ink);border-radius:14px;padding:10px 16px 8px}
-.chapters{display:flex;flex-wrap:wrap;gap:10px;max-width:min(560px,40vw)}
-.chapters button{flex:1 1 130px;text-align:left;font-size:16px;line-height:1.2;padding:10px 14px 8px;color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.35)}
-.chapters button:nth-child(1){background:#2f7d32}.chapters button:nth-child(2){background:#3b45a8}.chapters button:nth-child(3){background:#a3264f}
-.chapters small{display:block;font-size:13px;font-weight:600;margin-top:3px}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .keys{max-width:38vw;font-size:15px;color:#fff;text-shadow:0 1px 3px var(--ink),0 0 8px var(--ink)}
 .touch .keys,.touch .by-key,body:not(.touch) .by-touch{display:none}
+
+#chapters{flex-direction:column;overflow:auto;background:#2a1540a8;gap:clamp(12px,2.4vh,22px);touch-action:pan-y}
+#chapters header,#list{width:100%;max-width:1180px;margin:0 auto}#chapters header{margin-top:auto;display:flex;align-items:center;gap:16px;color:#fff}#chapters header h2{font-size:clamp(28px,4vw,48px);text-shadow:var(--out)}#chapters header p{text-shadow:0 1px 3px var(--ink)}#back{margin-left:auto;flex:none}
+#list{margin-bottom:auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px 14px}
+#list button{display:flex;flex-direction:column;align-items:flex-start;gap:10px;text-align:left;color:#fff;background:var(--c);padding:14px 14px 12px;min-height:150px;font-size:18px;line-height:1.2}
+#list b{display:grid;place-items:center;width:44px;height:44px;border:3px solid var(--ink);border-radius:50%;background:#fff3d3;color:var(--ink);font:400 20px/1 "Dela Gothic One","M PLUS 1p",sans-serif;flex:none}#list .done b{background:var(--sun)}
+#list small{display:block;font-size:14px;font-weight:600;margin-top:4px}
+.seal{width:76px;height:76px;flex:none;overflow:visible}.seal path{fill:#6b5a80;stroke:var(--ink);stroke-width:3;stroke-linejoin:round}.seal .on{fill:var(--sun)}.seal .core{fill:var(--paper)}.sheet .seal{width:92px;height:92px;margin:0 auto}.sheet .seal path{fill:#d9c9a4}.sheet .seal .on{fill:var(--sun)}.sheet .seal .core{fill:#fff}
+.seal .new{transform-origin:50px 50px;animation:fit .7s .35s cubic-bezier(.3,1.5,.5,1) both}@keyframes fit{from{transform:scale(1.7) rotate(40deg);opacity:0}}
 
 #hud{position:fixed;inset:0 0 auto;display:none;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));color:#fff;font-weight:900;font-size:clamp(22px,2.6vw,30px);line-height:1;text-shadow:var(--out)}
 [data-mode=play] #hud,[data-mode=pause] #hud{display:flex}
@@ -45,7 +50,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:3px}
 #boss{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));translate:-50% 0;width:min(460px,64vw);color:#fff;font-weight:900;font-size:19px;text-align:center;text-shadow:var(--out);pointer-events:none}
 #boss div{height:20px;margin-top:6px;border:3px solid var(--ink);border-radius:99px;background:#2a1540aa;overflow:hidden}#boss-hp{display:block;height:100%;background:linear-gradient(#4fe0c8,#159a8c);transition:width .25s}
 .touch #boss{bottom:auto;top:max(74px,calc(env(safe-area-inset-top) + 62px))}
-[data-mode=title] #boss,[data-mode=result] #boss,[data-mode=over] #boss{display:none}
+[data-mode=title] #boss,[data-mode=chapters] #boss,[data-mode=result] #boss,[data-mode=over] #boss{display:none}
 
 #card{position:fixed;left:0;right:0;top:27%;text-align:center;color:#fff;text-shadow:var(--out);pointer-events:none;opacity:0;padding:0 20px}
 #card h2{font-size:clamp(34px,5.5vw,68px)}#card-n{font-size:clamp(18px,2.2vw,26px);font-weight:900;color:var(--sun)}#card-s{font-size:clamp(16px,1.8vw,21px);font-weight:800;margin-top:10px;text-shadow:0 0 6px var(--ink),0 0 10px var(--ink),0 1px 2px var(--ink)}
@@ -66,10 +71,11 @@ dl{margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}d
 #touch [data-btn=jump]{right:max(16px,env(safe-area-inset-right));width:86px;height:86px;background:#ffb81cc8}#touch [data-btn=attack]{right:calc(max(16px,env(safe-area-inset-right)) + 92px);bottom:max(78px,calc(env(safe-area-inset-bottom) + 66px));background:#ff7a4ac8}
 #loading{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font-size:24px;font-weight:900;background:var(--sky);z-index:9}
 
-@media(max-aspect-ratio:21/20){.keys{max-width:none}#title{justify-content:space-between;align-items:center;text-align:center;padding-left:20px}#title h1{font-size:clamp(40px,13vw,84px)}#title>p{display:none}.foot{width:100%;display:grid;gap:12px;justify-items:center}.chapters{flex-wrap:nowrap;width:100%;max-width:560px}.chapters button{flex:1 1 0;font-size:14px;padding:8px}}
-@media(max-height:480px){#title{gap:9px}#title h1{font-size:clamp(34px,13vh,60px)}#title>p,.keys{display:none}.sheet{padding:16px;gap:10px}.chapters button{padding:6px 10px 4px;font-size:14px}#card{top:18%}}
+@media(max-width:900px){#list{gap:12px 10px}#list button{padding:10px;min-height:0;font-size:16px}}
+@media(max-aspect-ratio:21/20){.keys{max-width:none}#title{justify-content:space-between;align-items:center;text-align:center;padding-left:20px}#title h1{font-size:clamp(56px,20vw,130px);transform-origin:50% 50%}#title>p{display:none}.foot{justify-items:center}.foot .row{justify-content:center}#list{grid-template-columns:repeat(2,minmax(0,1fr))}#list button{flex-direction:row;align-items:center;gap:8px;padding:8px}#list b{width:34px;height:34px;font-size:15px}#list small{font-size:13px;margin-top:2px}#chapters header .seal{width:60px;height:60px}#chapters header{gap:12px}}
+@media(max-height:480px){#title{gap:9px}#title h1{font-size:clamp(44px,20vh,84px)}#title>p,.keys{display:none}.sheet{padding:14px 16px;gap:8px}.sheet .seal{display:none}#card{top:18%}#chapters{gap:10px;padding-top:12px;padding-bottom:12px}#chapters header .seal{width:48px;height:48px}#list button{padding:8px;font-size:14px;gap:5px}#list b{width:30px;height:30px;font-size:14px}#list small{font-size:13px;margin-top:2px}}
 .foot{display:grid;gap:clamp(12px,2.4vh,20px)}
-@media(prefers-reduced-motion:reduce){#card.go{animation-timing-function:step-end}button{transition:none}}
+@media(prefers-reduced-motion:reduce){#card.go{animation-timing-function:step-end}.seal .new{animation:none}button{transition:none}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
@@ -84,21 +90,21 @@ dl{margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}d
     <span id="pages" title="Missing pages"><i></i><i></i><i></i></span>
     <button id="pause" aria-label="Pause"><svg viewBox="0 0 18 18"><path d="M2 1h5v16H2zM11 1h5v16h-5z"/></svg></button></div>
 </div>
-<div id="boss" hidden>Inkwing the dragon<div><span id="boss-hp"></span></div></div>
+<div id="boss" hidden><span id="boss-name"></span><div><span id="boss-hp"></span></div></div>
 <div id="card" aria-live="polite"><p id="card-n"></p><h2 id="card-t"></h2><p id="card-s"></p></div>
 
 <main id="title" class="screen">
-  <h1>Malik’s <span>Runaway Storybook</span></h1>
-  <p>Grandma Rose’s grimoire broke its seal, and everything written inside it walked out. Malik has a comet yo-yo and one night to put it back.</p>
+  <h1>Malik <span>and the Broken Seal</span></h1>
+  <p>The seal on Grandma Rose’s grimoire broke into ten pieces, and everything written inside walked out. Malik has a comet yo-yo and one night to fix it.</p>
   <div class="foot">
-    <div class="row"><button id="play" class="main">Play</button><button class="mute" aria-pressed="false">Sound on</button></div>
-    <div class="chapters"><button data-chapter="0">The Whispering Wood<small></small></button><button data-chapter="1">The Crystal Hollow<small></small></button><button data-chapter="2">The Dragon’s Keep<small></small></button></div>
+    <div class="row"><button id="play" class="main">Play</button><button id="pick">Chapters</button><button class="mute" aria-pressed="false">Sound on</button></div>
     <p class="keys">Arrow keys to run, Space to jump, X to throw the yo-yo. Hold jump to go higher.</p>
   </div>
 </main>
-<section id="paused" class="screen"><div class="sheet"><h2>Bookmark placed</h2><p class="by-key">Arrows or A and D run, Space jumps, X throws the yo-yo. Down and jump drops through a floating book.</p><p class="by-touch">Left thumb runs, right thumb jumps and throws the yo-yo. Hold jump to go higher.</p><div class="row"><button id="resume" class="main">Keep playing</button></div><div class="row"><button id="restart">Restart chapter</button><button class="mute" aria-pressed="false">Sound on</button><button id="quit">Quit</button></div></div></section>
-<section id="result" class="screen"><div class="sheet"><h2 id="res-t"></h2><p id="res-s"></p><dl><div><dt>Pages</dt><dd id="res-pages"></dd></div><div><dt>Stars</dt><dd id="res-stars"></dd></div><div><dt>Creatures</dt><dd id="res-kills"></dd></div><div><dt>Time</dt><dd id="res-time"></dd></div></dl><div class="row"><button id="next" class="main">Next chapter</button><button id="again">Play it again</button></div></div></section>
-<section id="over" class="screen"><div class="sheet"><h2>The book slams shut</h2><p>Malik dusts himself off. The story isn’t finished yet.</p><div class="row"><button id="retry" class="main">Try again</button><button id="leave">Quit</button></div></div></section>
+<section id="chapters" class="screen"><header><svg id="seal-list" class="seal" viewBox="0 0 100 100" aria-hidden="true"></svg><div><h2>Chapters</h2><p id="count"></p></div><button id="back">Back</button></header><div id="list"></div></section>
+<section id="paused" class="screen"><div class="sheet"><h2>Paused</h2><p class="by-key">Arrows or A and D run, Space jumps, X throws the yo-yo. Down and jump drops through a floating book.</p><p class="by-touch">Left thumb runs, right thumb jumps and throws the yo-yo. Hold jump to go higher.</p><div class="row"><button id="resume" class="main">Keep playing</button></div><div class="row"><button id="restart">Restart chapter</button><button class="mute" aria-pressed="false">Sound on</button><button id="quit">Quit</button></div></div></section>
+<section id="result" class="screen"><div class="sheet"><svg id="seal-res" class="seal" viewBox="0 0 100 100" aria-hidden="true"></svg><h2 id="res-t"></h2><p id="res-s"></p><dl><div><dt>Pages</dt><dd id="res-pages"></dd></div><div><dt>Stars</dt><dd id="res-stars"></dd></div><div><dt>Creatures</dt><dd id="res-kills"></dd></div><div><dt>Time</dt><dd id="res-time"></dd></div></dl><div class="row"><button id="next" class="main">Next chapter</button><button id="again">Play it again</button></div></div></section>
+<section id="over" class="screen"><div class="sheet"><h2>Out of lives</h2><p>Malik dusts himself off. The seal won’t fix itself.</p><div class="row"><button id="retry" class="main">Try again</button><button id="leave">Quit</button></div></div></section>
 <div id="touch" aria-hidden="true"><b data-btn="left" data-group="move"><svg viewBox="0 0 34 34"><path d="M21 7 11 17l10 10"/></svg></b><b data-btn="right" data-group="move"><svg viewBox="0 0 34 34"><path d="m13 7 10 10-10 10"/></svg></b><b data-btn="attack" data-group="act"><svg viewBox="0 0 34 34"><circle cx="20" cy="20" r="9"/><circle cx="20" cy="20" r="2"/><path d="M13 14 5 5"/></svg></b><b data-btn="jump" data-group="act"><svg viewBox="0 0 34 34"><path d="M17 28V7M8 16l9-9 9 9"/></svg></b></div>
 <script type="module" src="js/main.js"></script>
 </body>

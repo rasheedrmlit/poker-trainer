@@ -36,8 +36,7 @@ export function makeBook(w, i = 0, flying = false) {
   return { root: g, update(t) { wings.forEach((o, k) => { o.rotation.z = (k ? 1 : -1) * (Math.sin(t * 8 + i) * 0.45 + 0.1); }); } };
 }
 
-export function makeBrick(theme) {
-  const [a, b, m] = theme === 'caves' ? [0x6a78c8, 0x5463b4, 0x3a4588] : theme === 'keep' ? [0xa8768a, 0x926078, 0x5a3a50] : [0xe8804e, 0xd96c3c, 0xa84a28];
+export function makeBrick([a, b, m]) {
   return mesh([[box(0.94, 0.94, 0.94, 0.05), m], ...[-1, 0, 1].flatMap((r) => (r ? [-0.25, 0.25] : [-0.5, 0, 0.5]).map((x) => { const w = Math.abs(x) === 0.5 ? 0.24 : 0.47; return [box(w, 0.29, 1.0, 0.05), (r + x * 4) % 2 ? a : b, [Math.sign(x) * (Math.abs(x) === 0.5 ? 0.37 : Math.abs(x)), r * 0.325, 0]]; }))]);
 }
 let sg;
@@ -62,7 +61,35 @@ export function makeItem(kind) {
   return { root, update(t) { m.rotation.y = Math.sin(t * 2.5) * 0.7; if (kind !== 'heart') m.rotation.z = t * 2; const k = 1 + Math.sin(t * 7) * 0.06; m.scale.setScalar(k); } };
 }
 
-export function makeShot(kind) {
+// A stone that gives way: cracks show, it shakes, then it drops.
+export function makeCrumb([a, b, m]) {
+  const s = mesh([[box(0.98, 0.42, 1.9, 0.09), a, [0, -0.21, 0]], [box(0.86, 0.12, 1.75, 0.05), b, [0, -0.43, 0]], [box(0.8, 0.02, 1.7, 0.01, 1), b, [0, 0.002, 0]], ...[[-0.24, 0.62, 0.5], [0.05, 0.2, -0.6], [0.2, -0.35, 0.4], [-0.1, -0.7, -0.5]].map(([x, z, q]) => [box(0.42, 0.012, 0.05, 0.004, 1), m, [x, 0.012, z], [0, q, 0]]), [box(0.05, 0.3, 0.02, 0.005, 1), m, [-0.15, -0.16, 0.95], [0, 0, 0.5]], [box(0.05, 0.24, 0.02, 0.005, 1), m, [0.05, -0.27, 0.95], [0, 0, -0.6]], [box(0.05, 0.2, 0.02, 0.005, 1), m, [0.26, -0.13, 0.95], [0, 0, 0.7]]]);
+  return s;
+}
+const VS = 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }';
+// Rising air, drawn as bright brush strokes.
+export function makeWind(w, h) {
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 }, n: { value: w * 3.2 } }, vertexShader: VS,
+    fragmentShader: `varying vec2 v; uniform float t,n; float h(float x){ return fract(sin(x*91.7)*4375.5); }
+      void main(){ float a=0.; for(int i=0;i<2;i++){ float k=float(i), x=v.x*n+k*.5+sin(v.y*5.+t+k)*.18, c=floor(x), q=h(c+k*17.), y=fract(v.y*(1.1+q*.5)-t*(.8+q*.6)+q*7.); float d=abs(fract(x)-.5); a+=smoothstep(.2,.02,d/(.25+y))*smoothstep(0.,.55,y)*smoothstep(1.,.9,y)*step(.25,q); }
+      float e=smoothstep(0.,.1,v.x)*smoothstep(1.,.9,v.x)*smoothstep(1.,.75,v.y)*smoothstep(0.,.08,v.y); gl_FragColor=vec4(mix(vec3(.5,.9,1.),vec3(1.),min(1.,a)),(a*.7+.2)*e); }` });
+  const g = joint([0, 0, 0]); for (const z of [-0.9, 0.9]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(0, h / 2, z); m.renderOrder = 3; g.add(m); }
+  return { root: g, update(t) { mat.uniforms.t.value = t; } };
+}
+// Floor vent with a burst of flame.
+export function makeJet(h) {
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 }, k: { value: 0 }, a: { value: h / 1.5 } }, vertexShader: VS,
+    fragmentShader: `varying vec2 v; uniform float t,k,a; void main(){ float x=v.x*2.-1., y=v.y/max(k,.001), q=v.y*a; float n=sin(q*5.-t*19.+sin(x*3.+t*6.))*.16+sin(q*9.-t*31.)*.08; float w=.72*pow(max(0.,1.-y),.45)*(.55+.45*smoothstep(0.,.12,y))+.02; float d=abs(x+n*min(1.,y*2.))/w; if(d>1.||y>1.) discard; vec3 c=d<.38?vec3(1.,.96,.7):d<.7?vec3(1.,.7,.18):vec3(1.,.32,.06); gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+      }` });
+  const f = joint([0, 0.1, 0]); for (const r of [0, PI / 2]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, h), mat); m.position.y = h / 2; m.rotation.y = r; f.add(m); }
+  const ember = mesh([[cyl(0.4, 0.4, 0.03, 20), 0xffa030, [0, 0.17, 0]]], glow, false), hl = halo(0xff7a20, 4, 0); hl.position.set(0, 0.6, 0.6); hl.scale.y = h * 1.3;
+  const root = joint([0, 0, 0], mesh([[cyl(0.5, 0.62, 0.18, 20), 0x4a4e64, [0, 0.08, 0]], [tor(0.47, 0.07, 6.2832, 24), 0xd07840, [0, 0.18, 0], [PI / 2, 0, 0]], ...[-0.26, 0, 0.26].map((x) => [box(0.07, 0.05, 0.9 - Math.abs(x), 0.02, 1), 0x2a2c3c, [x, 0.2, 0]])]), ember, f, hl);
+  let k = 0; return { root, update(s, t, dt) { const to = s === 2 ? 1 : s === 1 ? 0.1 : 0; k += (to - k) * (1 - Math.exp(-dt * (to > k ? 22 : 14))); f.visible = k > 0.03; mat.uniforms.t.value = t; mat.uniforms.k.value = k; hl.material.opacity = Math.min(0.7, k * 0.6 + (s === 1 ? 0.25 + Math.sin(t * 40) * 0.1 : 0)); hl.position.y = 0.4 + k * h * 0.4; ember.visible = s > 0; } };
+}
+
+export function makeShot(kind, theme) {
+  if (kind === 'wave') { const [a, b] = theme === 'crypt' ? [0xff4a6a, 0xffe0e8] : [0xff9a3a, 0xfff0c8], root = joint([0, 0, 0], mesh([[tor(0.62, 0.13, PI * 0.86, 26), a, [-0.42, 0, 0], [0, 0, -PI * 0.43], [0.9, 1, 1]], [tor(0.64, 0.065, PI * 0.72, 26), b, [-0.42, 0, 0.09], [0, 0, -PI * 0.36], [0.9, 1, 1]]], glow, false), halo(a, 2.4, 0.7)); return { root }; }
   const f = kind === 'fire', root = joint([0, 0, 0], mesh([[sph(f ? 0.24 : 0.17, 14, 10), f ? 0xfff0a0 : 0xffffff], [sph(f ? 0.31 : 0.0001, 14, 10), 0xff6a18, [0, 0, -0.3]]], glow, false), halo(f ? 0xff5a10 : 0xffb030, f ? 1.9 : 1.6, 0.95));
   return { root };
 }
@@ -75,8 +102,7 @@ export function makeLantern() {
   return { root, update(c, t, dt) { k += ((c.lit ? 1 : 0) - k) * (1 - Math.exp(-dt * 6)); flame.visible = k > 0.02; flame.scale.setScalar(k * (1 + Math.sin(t * 15) * 0.07)); h.material.opacity = k * (0.65 + Math.sin(t * 9) * 0.06); lamp.rotation.z = Math.sin(t * 1.7) * 0.06 + (c.lit ? Math.sin(t * 13) * 0.3 * (1 - k) : 0); } };
 }
 
-export function makeSpring(theme) {
-  const c = theme === 'woods' ? 0xe8403a : theme === 'caves' ? 0x26c9c0 : 0xb04ad0;
+export function makeSpring(c) {
   const top = joint([0, 0.32, 0], mesh([[dome(0.72, PI * 0.5), c, [0, 0, 0], [0, 0, 0], [1, 0.68, 1]], [cyl(0.71, 0.5, 0.09, 24), 0xffe9c8, [0, -0.03, 0]], ...[[0, 0.47, 0.12, 0.15], [0.42, 0.27, 0.3, 0.12], [-0.4, 0.3, 0.3, 0.13], [0.05, 0.22, 0.62, 0.11], [0.5, 0.18, -0.2, 0.1]].map(([x, y, z, r]) => [sph(r, 12, 8), 0xfff8ea, [x, y, z], [0, 0, 0], [1, 0.55, 0.9]])]));
   const root = joint([0, 0, 0], mesh([[cyl(0.25, 0.33, 0.36, 16), 0xffeccd, [0, 0.16, 0]]]), top);
   return { root, update(s) { const q = Math.exp(-s.t * 5) * Math.cos(s.t * 28) * 0.45; top.scale.set(1 + q * 0.4, 1 - q, 1 + q * 0.4); } };

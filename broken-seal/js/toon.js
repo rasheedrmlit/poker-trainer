@@ -70,6 +70,9 @@ void main(){
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
+// The same sculpt in other colours: { from: to } hex pairs.
+const dyed = new Map();
+export function dye(d, swap) { const k = d.n + JSON.stringify(swap); if (!dyed.has(k)) dyed.set(k, { ...d, swap }); return dyed.get(k); }
 export function toon({ ink = 0, face = null, alpha = 1, side, tint = 0xffffff } = {}) {
   const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, fog: true, vertexColors: !face, transparent: !!face || alpha < 1, depthWrite: !face, side: side ?? (ink ? THREE.BackSide : THREE.FrontSide), defines: { ...(ink ? { INK: 1 } : {}), ...(face ? { FACE: 1 } : {}) },
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ink: { value: ink }, flash: { value: 0 }, alpha: { value: alpha }, tint: { value: new THREE.Color(tint) }, map: { value: face } } });
@@ -80,7 +83,8 @@ const bytes = (s, T) => { const b = atob(s), u = new Uint8Array(b.length); for (
 const geos = new Map();
 function geometry(d) {
   if (geos.has(d)) return geos.get(d);
-  const g = new THREE.BufferGeometry(), q = bytes(d.pos, Uint16Array), p = new Float32Array(q.length), C = new THREE.Color(), cb = bytes(d.col, Uint8Array), c = new Float32Array(cb.length);
+  const g = new THREE.BufferGeometry(), q = bytes(d.pos, Uint16Array), p = new Float32Array(q.length), C = new THREE.Color(), cb = bytes(d.col, Uint8Array).slice(), c = new Float32Array(cb.length);
+  if (d.swap) for (let i = 0; i < cb.length; i += 3) { const n = d.swap[cb[i] << 16 | cb[i + 1] << 8 | cb[i + 2]]; if (n !== undefined) { cb[i] = n >> 16; cb[i + 1] = n >> 8 & 255; cb[i + 2] = n & 255; } }
   for (let i = 0; i < q.length; i++) p[i] = d.lo[i % 3] + q[i] / 65535 * (d.hi[i % 3] - d.lo[i % 3]); for (let i = 0; i < cb.length; i += 3) { C.setRGB(cb[i] / 255, cb[i + 1] / 255, cb[i + 2] / 255, THREE.SRGBColorSpace); c[i] = C.r; c[i + 1] = C.g; c[i + 2] = C.b; }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(bytes(d.nor, Int8Array), 3, true)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('kind', new THREE.BufferAttribute(bytes(d.kind, Uint8Array), 1));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(bytes(d.si, Uint8Array), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(bytes(d.sw, Uint8Array), 4, true)); g.setIndex(new THREE.BufferAttribute(bytes(d.idx, d.wide ? Uint32Array : Uint16Array), 1));
@@ -96,7 +100,7 @@ export function figure(d, { ink = 0.011, alpha = 1, faceTex } = {}) {
   let face = null; if (f && faceTex) { face = new THREE.Mesh(f, toon({ face: faceTex })); face.renderOrder = 3; const h = d.bones.find((b) => b.n === d.face.bone); face.position.set(-h.p[0], -h.p[1], -h.p[2]); bones[d.face.bone].add(face); }
   const rest = {}; for (const [n, b] of Object.entries(bones)) { b.rotation.set(0, 0, 0); rest[n] = b.position.clone(); }
   const mats = [mat, line, ...(face ? [face.material] : [])];
-  return { root, bones, rest, body, out, face, mat, line, flash(k) { for (const m of mats) m.uniforms.flash.value = k; }, dispose() { mats.forEach((m) => m.dispose()); sk.dispose(); } };
+  return { root, bones, rest, body, out, face, mat, line, fade(k) { for (const m of mats) { m.uniforms.alpha.value = k; m.transparent = k < 1 || !!face && m === face.material; m.depthWrite = k > 0.6 && m !== face?.material; } body.castShadow = k > 0.6; }, flash(k) { for (const m of mats) m.uniforms.flash.value = k; }, dispose() { mats.forEach((m) => m.dispose()); sk.dispose(); } };
 }
 export const ease = (o, k, v, a) => { o[k] += (v - o[k]) * a; };
 

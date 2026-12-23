@@ -1,11 +1,13 @@
 // Game rules only: no rendering, no DOM. Runs in the browser and in Node tests.
 // Units are tiles, y points up. Bodies have x = centre, y = feet, w = half width.
 
-export const T = { AIR: 0, GROUND: 1, STONE: 2, BRICK: 3, MYSTERY: 4, USED: 5, PLANK: 6, SPIKE: 7, LAVA: 8 };
+export const T = { AIR: 0, GROUND: 1, STONE: 2, BRICK: 3, MYSTERY: 4, USED: 5, PLANK: 6, SPIKE: 7, LAVA: 8, CRUMBLE: 9 };
 export const STEP = 1 / 120;
 export const YOYO_TIME = 0.42;
 const YOYO_REACH = 3.4;
 const isSolid = (t) => t >= T.GROUND && t <= T.USED;
+const isShelf = (t) => t === T.PLANK || t === T.CRUMBLE; // stand on it, jump up through it
+const CRUMBLE_HOLD = 0.5, CRUMBLE_BACK = 3.2;
 
 const RUN = 8, ACCEL = 46, AIR_ACCEL = 34, FRICTION = 52;
 const JUMP = 18.5, G_UP = 38, G_CUT = 95, G_DOWN = 55, MAX_FALL = 21;
@@ -17,7 +19,11 @@ export const ENEMY = {
   bat: { w: 0.42, h: 0.6, hp: 1, speed: 2.6, flies: true },
   skeleton: { w: 0.36, h: 1.5, hp: 1, speed: 1.7 },
   orc: { w: 0.6, h: 1.8, hp: 2, speed: 1.4 },
-  dragon: { w: 1.5, h: 2.7, hp: 9, speed: 0, flies: true },
+  wraith: { w: 0.4, h: 1.2, hp: 1, speed: 1.9, flies: true },
+  imp: { w: 0.36, h: 1.0, hp: 1, speed: 1.6 },
+  warlord: { w: 0.9, h: 2.7, hp: 6, speed: 2.2, boss: true, name: 'Grumgar the Warlord' },
+  king: { w: 0.55, h: 2.5, hp: 7, speed: 2, boss: true, name: 'The Hollow King' },
+  dragon: { w: 1.5, h: 2.7, hp: 9, speed: 0, flies: true, boss: true, name: 'Inkwing the Dragon' },
 };
 
 export class World {
@@ -34,6 +40,7 @@ export class World {
     this.checkpoints = level.checkpoints.map((c) => ({ ...c, lit: false }));
     this.goal = level.goal ? { ...level.goal, open: !level.arena } : null;
     this.arena = level.arena ? { ...level.arena, active: false } : null;
+    this.jets = level.jets || []; this.winds = level.winds || []; this.ice = level.ice || []; this.crumbs = {};
     this.items = []; this.shots = []; this.events = [];
     this.spawn = { ...level.spawn };
     this.time = 0; this.seed = 7; this.state = 'play'; this.stateT = 0;
@@ -82,7 +89,7 @@ export class World {
       for (let tx = x0; tx <= x1; tx++) {
         const t = this.tile(tx, ty);
         if (isSolid(t)) { hit = true; plank = false; }
-        else if (t === T.PLANK && prevY >= ty + 1 - 1e-3 && !(e.drop > 0)) hit = true;
+        else if (isShelf(t) && prevY >= ty + 1 - 1e-3 && !(e.drop > 0)) hit = true;
       }
       if (hit) { e.y = ty + 1; e.vy = 0; e.ground = true; e.onPlank = plank; }
     } else {
@@ -107,8 +114,8 @@ export class World {
       const p = this.p; p.vx = 0; p.vy -= G_DOWN * dt; this.move(p, dt); p.yo = null;
     }
     for (const e of this.enemies) this.stepEnemy(e, dt);
-    this.enemies = this.enemies.filter((e) => !(e.dead && e.deadT > (e.type === 'dragon' ? 2.6 : 1.2)));
-    this.stepShots(dt);
+    this.enemies = this.enemies.filter((e) => !(e.dead && e.deadT > (ENEMY[e.type].boss ? 2.6 : 1.2)));
+    this.stepShots(dt); this.stepCrumbs(dt);
     if (this.state === 'play') this.touch();
     for (const it of this.items) { it.t += dt; it.y = Math.min(it.y + 3 * dt, it.toY); }
     for (const s of this.springs) s.t += dt;
@@ -122,20 +129,34 @@ export class World {
     }
   }
 
+  // Loose stones hold for a moment, fall, and grow back once the gap is clear.
+  stepCrumbs(dt) {
+    const p = this.p;
+    for (const [k, c] of Object.entries(this.crumbs)) {
+      c.t += dt;
+      if (!c.gone && c.t > CRUMBLE_HOLD) { c.gone = true; this.setTile(c.x, c.y, T.AIR); this.emit('crumble', c.x + 0.5, c.y + 0.5, { tx: c.x, ty: c.y }); }
+      if (c.t > CRUMBLE_BACK && !(Math.abs(p.x - c.x - 0.5) < 0.6 + p.w && p.y < c.y + 1.1 && p.y + p.h > c.y - 0.1)) { delete this.crumbs[k]; this.setTile(c.x, c.y, T.CRUMBLE); this.emit('regrow', c.x + 0.5, c.y + 0.5, { tx: c.x, ty: c.y }); }
+    }
+  }
+
+  // Flame jets: 0 is quiet, 1 is the warning, 2 burns.
+  jetState(j) { const k = (this.time + (j.phase || 0)) % j.period; return k < 1.1 ? 2 : k > j.period - 0.6 ? 1 : 0; }
+
   stepPlayer(inp, dt) {
     const p = this.p;
     p.inv = Math.max(0, p.inv - dt); p.cool = Math.max(0, p.cool - dt);
     p.drop = Math.max(0, p.drop - dt); p.hurtT = Math.max(0, p.hurtT - dt);
     p.coyote -= dt; p.buffer -= dt;
 
+    const slick = p.ground && p.ride < 0 && this.ice.some(([a, b]) => p.x > a && p.x < b);
     const want = p.hurtT > 0 ? 0 : (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
     if (want) {
       if (!p.yo) p.dir = want;
       const turning = want * p.vx < 0 ? 1.7 : 1;
-      p.vx += want * (p.ground ? ACCEL : AIR_ACCEL) * turning * dt;
+      p.vx += want * (slick ? 17 : p.ground ? ACCEL : AIR_ACCEL) * turning * dt;
       p.vx = Math.max(-RUN, Math.min(RUN, p.vx));
     } else {
-      const f = (p.ground ? FRICTION : 14) * dt;
+      const f = (slick ? 5 : p.ground ? FRICTION : 14) * dt;
       p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f;
     }
 
@@ -147,6 +168,8 @@ export class World {
     }
     if (p.vy > 0 && p.jumping && !inp.jump) p.vy -= (G_CUT - G_UP) * dt;
     p.vy = Math.max(-MAX_FALL, p.vy - (p.vy > 0 ? G_UP : G_DOWN) * dt);
+    for (const w of this.winds) if (p.x > w.x0 && p.x < w.x1 && p.y > w.y0 && p.y < w.y1 && p.vy < w.up) { p.vy = Math.min(w.up, p.vy + 105 * dt); p.jumping = false; p.wind = 0.15; }
+    p.wind = Math.max(0, (p.wind || 0) - dt);
     if (p.vy <= 0) p.jumping = false;
 
     if (p.ride >= 0) { const m = this.platforms[p.ride]; p.x += m.dx; }
@@ -160,6 +183,10 @@ export class World {
       }
     });
     if (p.ground) { p.coyote = COYOTE; if (!was && fall < -8) this.emit('land', p.x, p.y); }
+    if (p.ground && p.onPlank) for (let tx = Math.floor(p.x - p.w + 0.03); tx <= Math.floor(p.x + p.w - 0.03); tx++) {
+      const ty = Math.round(p.y) - 1, k = tx + ',' + ty;
+      if (this.tile(tx, ty) === T.CRUMBLE && !this.crumbs[k]) { this.crumbs[k] = { t: 0, x: tx, y: ty, gone: false }; this.emit('crack', tx + 0.5, ty + 1, { tx, ty }); }
+    }
     if (p.bumpX >= 0) this.bump(p.bumpX, p.bumpY);
 
     if (this.arena?.active) p.x = Math.max(this.arena.x0 + p.w, Math.min(this.arena.x1 - p.w, p.x));
@@ -206,7 +233,7 @@ export class World {
       else this.items.push({ id: this.nextId++, kind: c, x: x + 0.5, y: y + 0.6, toY: y + 1.05, t: 0 });
     } else this.emit('thud', x + 0.5, y);
     if (t === T.BRICK || t === T.MYSTERY) for (const e of this.enemies)
-      if (!e.dead && e.type !== 'dragon' && Math.abs(e.x - x - 0.5) < 0.5 + e.w && Math.abs(e.y - y - 1) < 0.2) this.killEnemy(e, 1);
+      if (!e.dead && !ENEMY[e.type].boss && Math.abs(e.x - x - 0.5) < 0.5 + e.w && Math.abs(e.y - y - 1) < 0.2) this.killEnemy(e, 1);
   }
 
   breakBrick(x, y) { this.setTile(x, y, T.AIR); this.emit('break', x + 0.5, y + 0.5, { tx: x, ty: y }); }
@@ -236,7 +263,7 @@ export class World {
     this.lives--; this.p = this.makePlayer(); this.p.inv = 2; this.state = 'play'; this.shots = [];
     if (this.arena?.active) {
       this.arena.active = false;
-      this.enemies = this.enemies.filter((e) => e.type !== 'dragon' && !e.summoned);
+      this.enemies = this.enemies.filter((e) => !ENEMY[e.type].boss && !e.summoned);
     }
     this.emit('respawn', this.p.x, this.p.y);
   }
@@ -248,9 +275,25 @@ export class World {
     if (e.type === 'dragon') {
       e.hp--; e.inv = 0.9; this.emit('bosshit', e.x, e.y + 2);
       if (e.hp <= 0) return this.killEnemy(e, dir);
-      if (e.hp === 4) { this.emit('roar', e.x, e.y); for (const s of [-1, 1]) this.summonBat(this.arena.mid + s * 3); }
+      if (e.hp === 4) { this.emit('roar', e.x, e.y); for (const s of [-1, 1]) this.summon('bat', this.arena.mid + s * 3, 6); }
       return;
     }
+    if (e.type === 'warlord') {
+      if (how !== 'stomp' && e.mode !== 'stun' && dir === -e.dir) { this.emit('clang', e.x + e.dir, e.y + 1.4); return; }
+      e.hp--; e.inv = 1; this.emit('bosshit', e.x, e.y + 1.8);
+      if (e.hp <= 0) return this.killEnemy(e, dir);
+      if (e.hp === 3) this.emit('roar', e.x, e.y);
+      if (e.mode === 'stun') { e.mode = 'walk'; e.modeT = 0; }
+      return;
+    }
+    if (e.type === 'king') {
+      e.hp--; e.inv = 1.8; this.emit('bosshit', e.x, e.y + 1.8);
+      if (e.hp <= 0) return this.killEnemy(e, dir);
+      e.mode = 'bones'; e.modeT = 0; e.vx = 0; e.moved = false; this.emit('bones', e.x, e.y + 0.6);
+      if (e.hp === 4) { this.emit('roar', e.x, e.y); for (const s of [-1, 1]) this.summon('wraith', this.arena.mid + s * 7, 3); }
+      return;
+    }
+    if (e.type === 'wraith' && e.mode === 'faded') return;
     if (e.type === 'skeleton' && how === 'stomp') {
       e.mode = 'bones'; e.modeT = 0; e.vx = 0; e.h = 0.4; this.emit('bones', e.x, e.y + 0.4); return;
     }
@@ -261,15 +304,15 @@ export class World {
     else { e.mode = 'stun'; e.modeT = 0; e.inv = 0.25; this.emit('hit', e.x, e.y + 1); }
   }
 
-  summonBat(x) {
-    const b = this.makeEnemy('bat', x, this.arena.floor + 6, this.nextId++);
+  summon(type, x, up) {
+    const b = this.makeEnemy(type, x, this.arena.floor + up, this.nextId++);
     b.summoned = true; this.enemies.push(b);
   }
 
   killEnemy(e, dir) {
     e.dead = true; e.deadT = 0; e.vy = 9; e.vx = dir * 4; this.kills++;
     this.emit('kill', e.x, e.y + e.h / 2, { kind: e.type });
-    if (e.type === 'dragon') {
+    if (ENEMY[e.type].boss) {
       this.shots = []; e.vx = 0; this.goal.open = true; this.emit('bossdead', e.x, e.y + 1.5);
       for (const o of this.enemies) if (o.summoned && !o.dead) this.killEnemy(o, 1);
     }
@@ -277,13 +320,15 @@ export class World {
 
   stepEnemy(e, dt) {
     if (e.dead) {
-      e.deadT += dt; e.vy -= (e.type === 'dragon' ? 10 : 34) * dt; e.x += e.vx * dt; e.y += e.vy * dt;
-      if (e.type === 'dragon') e.y = Math.max(e.y, this.arena.floor);
+      e.deadT += dt; e.vy -= (ENEMY[e.type].boss ? 10 : 34) * dt; e.x += e.vx * dt; e.y += e.vy * dt;
+      if (ENEMY[e.type].boss) e.y = Math.max(e.y, this.arena.floor);
       return;
     }
     const p = this.p, d = ENEMY[e.type], dx = p.x - e.x;
     e.inv = Math.max(0, e.inv - dt);
     if (e.type === 'dragon') return this.stepDragon(e, dt);
+    if (e.type === 'warlord') return this.stepWarlord(e, dt);
+    if (e.type === 'king') return this.stepKing(e, dt);
     if (Math.abs(dx) > 20) return;
     e.t += dt; e.modeT += dt;
 
@@ -301,14 +346,31 @@ export class World {
       return;
     }
 
+    if (e.type === 'wraith') { // drifts at Malik while solid, slips out of reach while faded
+      if (e.mode === 'walk' && e.modeT > 2.6) { e.mode = 'faded'; e.modeT = 0; } else if (e.mode === 'faded' && e.modeT > 1.5) { e.mode = 'walk'; e.modeT = 0; }
+      const dy = p.y + 0.3 - e.y, far = Math.hypot(dx, dy); if (Math.abs(dx) > 0.3) e.dir = Math.sign(dx);
+      let tx = 0, ty = 0; if (e.mode === 'walk' && far < 8 && this.state === 'play') { tx = dx / far * d.speed; ty = dy / far * d.speed; } else if (Math.abs(e.homeX - e.x) > 0.4 && far >= 8) { tx = Math.sign(e.homeX - e.x) * 1.2; ty = Math.sign(e.homeY - e.y) * 0.8; }
+      const a = 1 - Math.exp(-dt * 3); e.vx += (tx - e.vx) * a; e.vy += (ty + Math.sin(e.t * 2.4) * 0.5 - e.vy) * a; e.x += e.vx * dt; e.y += e.vy * dt; return;
+    }
+
     e.vy = Math.max(-MAX_FALL, e.vy - G_DOWN * dt);
     const edge = () => {
       const tx = Math.floor(e.x + e.dir * (e.w + 0.1)), ty = Math.floor(e.y - 0.5), t = this.tile(tx, ty), f = this.tile(tx, ty + 1);
-      return !(isSolid(t) || t === T.PLANK) || f === T.SPIKE;
+      return !(isSolid(t) || isShelf(t)) || f === T.SPIKE;
     };
     if (e.type === 'slime') {
       if (e.ground) { e.vx = 0; if (e.t > 1.1) { if (edge()) e.dir *= -1; e.t = 0; e.vy = 9; e.vx = e.dir * d.speed; } }
       else e.vx = e.dir * d.speed;
+    } else if (e.type === 'imp') { // keeps its distance and lobs embers
+      e.dir = Math.sign(dx) || 1;
+      if (e.mode === 'walk') {
+        const back = Math.abs(dx) < 3.5 ? -1 : Math.abs(dx) > 6.5 && Math.abs(dx) < 10 ? 1 : 0, was = e.dir; e.dir *= back || 1; e.vx = back && e.ground && !edge() ? e.dir * d.speed : 0; e.dir = was;
+        if (e.modeT > 1.7 && Math.abs(dx) < 10 && Math.abs(p.y - e.y) < 6) { e.mode = 'throw'; e.modeT = 0; e.fired = 0; }
+      } else {
+        e.vx = 0;
+        if (!e.fired && e.modeT > 0.5) { e.fired = 1; const T0 = 0.95, vx = Math.max(-9, Math.min(9, dx / T0)); this.shots.push({ id: this.nextId++, kind: 'fire', x: e.x, y: e.y + 1.1, vx, vy: 7, g: 15, r: 0.28, life: 3 }); this.emit('fire', e.x, e.y + 1); }
+        if (e.modeT > 0.8) { e.mode = 'walk'; e.modeT = 0; }
+      }
     } else if (e.mode === 'bones') {
       if (e.modeT > 4 && Math.abs(dx) > 0.9) { e.mode = 'walk'; e.modeT = 0; e.h = d.h; }
     } else if (e.mode === 'stun') {
@@ -364,6 +426,56 @@ export class World {
     void p;
   }
 
+  wave(x, dir, speed, up = 0.45) { this.shots.push({ id: this.nextId++, kind: 'wave', x, y: this.arena.floor + up, vx: dir * speed, vy: 0, r: 0.42, life: 4 }); }
+
+  // Grumgar: charges until he meets the arena wall and dazes himself, or leaps and shakes the floor.
+  stepWarlord(e, dt) {
+    const a = this.arena, angry = e.hp <= 3, p = this.p, dx = p.x - e.x, lo = a.x0 + e.w + 0.2, hi = a.x1 - e.w - 0.2;
+    e.modeT += dt; e.t += dt; e.ground = e.mode !== 'leap' && e.mode !== 'enter'; e.vx = 0;
+    const go = (m) => { e.mode = m; e.modeT = 0; };
+    if (e.mode === 'enter') {
+      const k = Math.min(1, e.modeT / 0.9); e.y = a.floor + 10 * (1 - k * k); e.dir = -1;
+      if (k >= 1) { go('walk'); this.emit('slam', e.x, e.y); this.emit('roar', e.x, e.y); }
+      return;
+    }
+    if (e.mode === 'walk') {
+      e.dir = Math.sign(dx) || 1; e.vx = e.dir * (angry ? 3 : 2.2);
+      if (e.modeT > (angry ? 0.8 : 1.2)) { e.fired = (e.fired || 0) + 1; go(e.fired % 2 ? 'windup' : 'crouch'); }
+    } else if (e.mode === 'windup') { e.dir = Math.sign(dx) || e.dir; if (e.modeT > (angry ? 0.5 : 0.7)) go('charge'); }
+    else if (e.mode === 'charge') { e.vx = e.dir * (angry ? 11 : 9.5); if ((e.dir > 0 ? e.x >= hi : e.x <= lo) && e.modeT > 0.1) { go('stun'); e.vx = 0; this.emit('slam', e.x + e.dir, e.y); } }
+    else if (e.mode === 'stun') { if (e.modeT > (angry ? 1.5 : 2)) go('walk'); }
+    else if (e.mode === 'crouch') { e.dir = Math.sign(dx) || e.dir; if (e.modeT > 0.5) { go('leap'); e.fromX = e.x; e.toX = Math.max(lo, Math.min(hi, p.x)); this.emit('flap', e.x, e.y); } }
+    else if (e.mode === 'leap') {
+      const k = Math.min(1, e.modeT / 0.95); e.x = e.fromX + (e.toX - e.fromX) * k; e.y = a.floor + Math.sin(k * Math.PI) * 4.6;
+      if (k >= 1) { e.y = a.floor; go('rest'); this.emit('slam', e.x, e.y); for (const s of [-1, 1]) this.wave(e.x + s * 1.2, s, angry ? 8.5 : 7); }
+    } else if (e.modeT > (angry ? 0.5 : 0.9)) go('walk');
+    e.x = Math.max(lo, Math.min(hi, e.x + e.vx * dt));
+  }
+
+  // The Hollow King: sword waves and a dash; every hit scatters him and he gathers himself across the hall.
+  stepKing(e, dt) {
+    const a = this.arena, angry = e.hp <= 4, p = this.p, dx = p.x - e.x, lo = a.x0 + 1.5, hi = a.x1 - 1.5;
+    e.modeT += dt; e.t += dt; e.vx = 0; e.y = a.floor; e.ground = true;
+    const go = (m) => { e.mode = m; e.modeT = 0; e.fired = 0; };
+    if (e.mode === 'enter') { e.dir = -1; e.inv = 0.4; if (e.modeT > 1.5) { go('walk'); this.emit('roar', e.x, e.y); } return; }
+    if (e.mode === 'bones') {
+      if (!e.moved && e.modeT > 0.8) { e.moved = true; e.x = p.x < a.mid ? hi - 1.5 : lo + 1.5; this.emit('puff', e.x, e.y + 0.6); }
+      if (e.modeT > 1.7) { e.dir = Math.sign(p.x - e.x) || 1; go('walk'); }
+      return;
+    }
+    if (e.mode === 'walk') {
+      e.dir = Math.sign(dx) || 1; if (Math.abs(dx) > 1.5) e.vx = e.dir * (angry ? 2.8 : 2);
+      if (e.modeT > (angry ? 0.7 : 1.1)) { e.turn = (e.turn || 0) + 1; go(e.turn % 3 === 2 ? 'windup' : 'slash'); }
+    } else if (e.mode === 'slash') {
+      const n = angry ? 3 : 2, gap = angry ? 0.75 : 0.95; e.dir = Math.sign(dx) || e.dir;
+      if (e.fired < n && e.modeT > 0.55 + e.fired * gap) { this.wave(e.x + e.dir * 1.2, e.dir, angry ? 10 : 8.5, e.fired % 3 === 1 ? 2.4 : 0.45); e.fired++; this.emit('swing', e.x, e.y + 1); }
+      if (e.modeT > 0.7 + n * gap) go('walk');
+    } else if (e.mode === 'windup') { e.dir = Math.sign(dx) || e.dir; if (e.modeT > 0.5) { go('dash'); this.emit('swing', e.x, e.y + 1); } }
+    else if (e.mode === 'dash') { e.vx = e.dir * (angry ? 13 : 11); if (e.modeT > 0.75) go('rest'); }
+    else if (e.modeT > 0.8) go('walk');
+    e.x = Math.max(lo, Math.min(hi, e.x + e.vx * dt));
+  }
+
   stepShots(dt) {
     const p = this.p;
     for (const s of this.shots) {
@@ -403,21 +515,22 @@ export class World {
       if (t === T.LAVA && p.y < ty + 0.7) return this.die();
       if (t === T.SPIKE && p.y < ty + 0.5) { this.hurt(p.x + p.dir * 0.1); if (this.state !== 'play') return; }
     }
+    for (const j of this.jets) if (this.jetState(j) === 2 && Math.abs(p.x - j.x) < 0.3 + p.w && p.y < j.y + j.h - 0.2 && p.y + p.h > j.y) { this.hurt(j.x); if (this.state !== 'play') return; }
     for (const e of this.enemies) {
-      if (e.dead || (e.mode === 'bones' && e.type === 'skeleton')) continue;
+      if (e.dead || e.mode === 'bones' || e.mode === 'faded') continue;
       if (Math.abs(e.x - p.x) > e.w + p.w - 0.04 || p.y > e.y + e.h || p.y + p.h < e.y) continue;
       if (p.vy < 0 && p.y > e.y + e.h * 0.45) {
         this.emit('stomp', p.x, p.y);
         this.hitEnemy(e, 'stomp', p.dir);
-        p.vy = e.type === 'dragon' ? 16 : 13.5; p.jumping = false; p.coyote = 0;
-        if (e.type === 'dragon') p.vx = e.dir * 7;
-      } else if (e.mode !== 'stun' && !(e.type === 'dragon' && e.inv > 0.3)) this.hurt(e.x);
+        const boss = ENEMY[e.type].boss; p.vy = boss ? 16 : 13.5; p.jumping = false; p.coyote = 0;
+        if (boss) p.vx = (e.type === 'dragon' ? e.dir : Math.sign(this.arena.mid - e.x) || 1) * 7;
+      } else if (e.mode !== 'stun' && !(ENEMY[e.type].boss && e.inv > 0.3)) this.hurt(e.x);
       if (this.state !== 'play') return;
     }
     const a = this.arena;
     if (a && !a.active && !this.goal.open && p.x > a.x0 + 3) {
       a.active = true;
-      const d = this.makeEnemy('dragon', a.x1 - 2.6, a.floor + 9, this.nextId++);
+      const d = this.makeEnemy(a.boss || 'dragon', a.x1 - 2.6, a.floor + (a.boss === 'king' ? 0 : 9), this.nextId++);
       d.mode = 'enter'; d.side = 1; d.fired = 0; this.enemies.push(d); this.emit('boss', d.x, d.y);
     }
     const g = this.goal;

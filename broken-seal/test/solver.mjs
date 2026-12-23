@@ -2,17 +2,20 @@
 // plays each level with the same buttons a person has, creatures included.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { World, STEP, T } from '../js/sim.js';
+import { World, STEP, T, ENEMY } from '../js/sim.js';
 import { LEVELS } from '../js/levels.js';
 
-const clone = (w) => Object.assign(Object.create(World.prototype), structuredClone({ ...w, events: [] }));
+// Copies a running game. The level's fixed parts are shared, everything that changes is not.
+const FIXED = new Set(['contents', 'jets', 'winds', 'ice']);
+const deep = (v) => (v === null || typeof v !== 'object' ? v : Array.isArray(v) ? v.map(deep) : Object.fromEntries(Object.entries(v).map(([k, q]) => [k, deep(q)])));
+const clone = (w) => { const c = Object.create(World.prototype); for (const k of Object.keys(w)) c[k] = k === 'grid' ? w.grid.slice() : k === 'events' ? [] : FIXED.has(k) ? w[k] : deep(w[k]); return c; };
 const MOVES = [
   { right: 1 }, { right: 1, jump: 1 }, { right: 1, attack: 1 }, {}, { left: 1 }, { jump: 1 }, { left: 1, jump: 1 },
 ];
 const HOLD = 24; // steps per decision: 0.2s
 
 function play(level, { beam = 60, maxT = 150 } = {}) {
-  let set = [Object.assign(new World(level), { safeX: 0 })], far = 0;
+  let set = [Object.assign(new World({ ...level, coins: [] }), { safeX: 0 })], far = 0;
   for (let t = 0; t < maxT; t += HOLD * STEP) {
     const next = new Map();
     for (const w of set) for (const m of MOVES) {
@@ -21,11 +24,11 @@ function play(level, { beam = 60, maxT = 150 } = {}) {
       if (c.state === 'won') return { won: true, time: c.time, hearts: c.p.hearts };
       if (c.state !== 'play') continue;
       if (c.p.ground) c.safeX = c.p.x; // progress counts once you have landed
-      const boss = c.enemies.find((e) => e.type === 'dragon' && !e.dead);
+      const boss = c.enemies.find((e) => ENEMY[e.type].boss && !e.dead);
       let s = boss ? 1000 - boss.hp * 40 - Math.abs(boss.x - c.p.x) : c.goal.open && c.arena ? 2000 - Math.abs(c.goal.x - c.p.x) : c.safeX + 0.15 * (c.p.x - c.safeX);
       s += c.p.hearts * 3 + (c.p.ground ? 0.3 : 0);
       far = Math.max(far, c.p.x);
-      const key = [Math.round(c.p.x * 2), Math.round(c.p.y * 2), Math.sign(Math.round(c.p.vy)), c.p.ride, boss?.hp].join();
+      const key = [Math.round(c.p.x * 2), Math.round(c.p.y * 2), Math.sign(Math.round(c.p.vy)), c.p.ride, Object.keys(c.crumbs).length, boss?.hp].join();
       if (!next.has(key) || next.get(key).s < s) next.set(key, { s, c });
     }
     set = [...next.values()].sort((a, b) => b.s - a.s).slice(0, beam).map((n) => n.c);
@@ -37,7 +40,7 @@ function play(level, { beam = 60, maxT = 150 } = {}) {
 export function chapterTests(i) {
   const L = LEVELS[i]();
   test(`chapter ${i + 1} (${L.name}) can be finished without losing a life`, () => {
-    const r = play(L);
+    let r = play(L); if (!r.won) r = play(L, { beam: 260 }); // look wider when waiting for a ride matters
     assert.ok(r.won, `stuck near x=${r.far?.toFixed(1)}`);
     console.log(`  finished in ${r.time.toFixed(1)}s with ${r.hearts} hearts`);
   });
@@ -51,7 +54,7 @@ export function chapterTests(i) {
     // Start a little before the page on safe ground, creatures removed, and search toward it.
     let ok = false;
     for (const back of [16, 14, 9, 6, 3, -3, -8]) {
-      const w = new World({ ...L, enemies: [], arena: null });
+      const w = new World({ ...L, enemies: [], coins: [], arena: null });
       const x = Math.floor(pg[0] - back); if (x < 1) continue;
       const top = L.surface(x); if (!top) continue;
       Object.assign(w.p, { x: x + 0.5, y: top });
