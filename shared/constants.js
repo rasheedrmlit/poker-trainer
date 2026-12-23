@@ -30,6 +30,19 @@ const HAND_RANK_NAMES = {
 
 // Full ring positions for up to 10 players
 const POSITIONS = ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'UTG+2', 'MP', 'MP+1', 'HJ', 'CO'];
+// Labels for the seats between the big blind and the button, in acting order.
+const MIDDLE_POSITIONS = {
+  2: [],
+  3: [],
+  4: ['CO'],
+  5: ['HJ', 'CO'],
+  6: ['UTG', 'MP', 'CO'],
+  7: ['UTG', 'UTG+1', 'MP', 'CO'],
+  8: ['UTG', 'UTG+1', 'MP', 'HJ', 'CO'],
+  9: ['UTG', 'UTG+1', 'UTG+2', 'MP', 'HJ', 'CO'],
+  10: ['UTG', 'UTG+1', 'UTG+2', 'MP', 'MP+1', 'HJ', 'CO']
+};
+
 const STREETS = ['preflop', 'flop', 'turn', 'river'];
 
 const ACTIONS = {
@@ -62,5 +75,5 @@ const DEFAULT_CONFIG = {
 
 module.exports = {
   SUITS, RANKS, RANK_VALUES, HAND_RANKS, HAND_RANK_NAMES,
-  POSITIONS, STREETS, ACTIONS, GAME_STATES, DEFAULT_CONFIG
+  POSITIONS, MIDDLE_POSITIONS, STREETS, ACTIONS, GAME_STATES, DEFAULT_CONFIG
 };

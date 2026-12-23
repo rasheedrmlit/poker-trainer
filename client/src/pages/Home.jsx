@@ -2,8 +2,6 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from '../components/QRCode';
 
-const API = import.meta.env.PROD ? '' : 'http://localhost:3000';
-
 const STACK_TYPES = [
   { label: 'Short', desc: '50 BB', multiplier: 50, color: 'text-orange-400' },
   { label: 'Standard', desc: '100 BB', multiplier: 100, color: 'text-blue-400' },
@@ -25,6 +23,7 @@ export default function Home({ playerName, setPlayerName }) {
   const navigate = useNavigate();
   const [name, setName] = useState(playerName);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [showJoin, setShowJoin] = useState(false);
   const [stackType, setStackType] = useState(1);
@@ -37,7 +36,9 @@ export default function Home({ playerName, setPlayerName }) {
 
   const selectedStack = STACK_TYPES[stackType];
   const selectedBlinds = BLIND_LEVELS[blindLevel];
-  const buyIn = customBuyIn ? parseInt(customBuyIn) : selectedStack.multiplier * selectedBlinds.bb;
+  const defaultBuyIn = selectedStack.multiplier * selectedBlinds.bb;
+  const minBuyIn = selectedBlinds.bb * 10;
+  const buyIn = customBuyIn ? Math.max(minBuyIn, parseInt(customBuyIn, 10) || defaultBuyIn) : defaultBuyIn;
   const effectiveBB = Math.round(buyIn / selectedBlinds.bb);
 
   const saveName = () => {
@@ -55,58 +56,42 @@ export default function Home({ playerName, setPlayerName }) {
     };
   };
 
-  const startQuickPlay = async (aiCount = 3) => {
+  /** Ask the server for a table; returns its id, or null if that failed. */
+  const openTable = async (path, body = {}) => {
     setLoading(true);
-    const pName = saveName();
+    setFailed(false);
+    saveName();
     try {
-      const res = await fetch(`${API}/api/quick-play`, {
+      const res = await fetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerName: pName, aiCount, config: getConfig() })
+        body: JSON.stringify({ config: getConfig(), ...body })
       });
-      const data = await res.json();
-      navigate(`/table/${data.tableId}`);
+      if (!res.ok) throw new Error(`Server answered ${res.status}`);
+      return (await res.json()).tableId;
     } catch (e) {
       console.error(e);
+      setFailed(true);
+      return null;
+    } finally {
       setLoading(false);
     }
+  };
+
+  const startQuickPlay = async (aiCount) => {
+    const id = await openTable('/api/quick-play', { aiCount });
+    if (id) navigate(`/table/${id}`);
   };
 
   const startTraining = async () => {
-    setLoading(true);
-    const pName = saveName();
-    try {
-      const res = await fetch(`${API}/api/training`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerName: pName, config: getConfig() })
-      });
-      const data = await res.json();
-      navigate(`/table/${data.tableId}?training=1`);
-    } catch (e) {
-      console.error(e);
-      setLoading(false);
-    }
+    const id = await openTable('/api/training');
+    if (id) navigate(`/table/${id}?training=1`);
   };
 
+  // Shows the share link first instead of going straight to the table.
   const createMultiplayer = async () => {
-    setLoading(true);
-    const pName = saveName();
-    try {
-      const res = await fetch(`${API}/api/tables`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config: getConfig() })
-      });
-      const data = await res.json();
-      const link = `${window.location.origin}/table/${data.tableId}`;
-      setShareLink(link);
-      setLoading(false);
-      // Don't navigate yet — show the share link
-    } catch (e) {
-      console.error(e);
-      setLoading(false);
-    }
+    const id = await openTable('/api/tables');
+    if (id) setShareLink(`${window.location.origin}/table/${id}`);
   };
 
   const copyLink = () => {
@@ -162,14 +147,16 @@ export default function Home({ playerName, setPlayerName }) {
       saveName();
       // Support both full URLs and just the table code
       const code = joinCode.trim().includes('/table/')
-        ? joinCode.trim().split('/table/')[1]
+        ? joinCode.trim().split('/table/')[1].split(/[?#/]/)[0]
         : joinCode.trim();
       navigate(`/table/${code}`);
     }
   };
 
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-gradient-to-b from-gray-950 via-felt-dark to-gray-950 overflow-y-auto">
+    <div className="w-full h-full flex p-6 bg-gradient-to-b from-gray-950 via-felt-dark to-gray-950 overflow-y-auto">
+      <div className="m-auto grid w-full max-w-sm items-center gap-x-12 md:max-w-4xl md:grid-cols-2">
+      <div className="flex flex-col items-center">
       {/* Logo */}
       <div className="mb-4 text-center">
         <div className="text-5xl font-black tracking-tight mb-2">
@@ -268,7 +255,7 @@ export default function Home({ playerName, setPlayerName }) {
             onChange={(e) => setCustomBuyIn(e.target.value)}
             placeholder={`${selectedStack.multiplier * selectedBlinds.bb}`}
             className="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-gold/50"
-            min={selectedBlinds.bb * 10}
+            min={minBuyIn}
           />
           {customBuyIn && (
             <button
@@ -293,6 +280,9 @@ export default function Home({ playerName, setPlayerName }) {
         </div>
       </div>
 
+      </div>
+
+      <div className="flex flex-col items-center">
       {/* Share Link Panel */}
       {shareLink && (
         <div className="w-full max-w-sm mb-4 bg-gray-800 border border-gold/30 rounded-xl p-4 animate-slide-up">
@@ -327,7 +317,7 @@ export default function Home({ playerName, setPlayerName }) {
         <button
           onClick={() => startQuickPlay(9)}
           disabled={loading}
-          className="w-full bg-gradient-to-r from-gold-dark to-gold text-black font-bold py-4 px-6 rounded-xl text-lg active:scale-[0.98] transition-transform disabled:opacity-50 shadow-lg shadow-gold/20"
+          className="w-full bg-gradient-to-r from-gold-dark to-gold text-black font-bold py-3.5 px-6 rounded-xl text-lg active:scale-[0.98] transition-transform disabled:opacity-50 shadow-lg shadow-gold/20"
         >
           Play vs AI
         </button>
@@ -335,14 +325,14 @@ export default function Home({ playerName, setPlayerName }) {
         <button
           onClick={createMultiplayer}
           disabled={loading}
-          className="w-full bg-gradient-to-r from-blue-700 to-blue-500 text-white font-bold py-4 px-6 rounded-xl text-lg active:scale-[0.98] transition-transform disabled:opacity-50"
+          className="w-full bg-gradient-to-r from-blue-700 to-blue-500 text-white font-bold py-3.5 px-6 rounded-xl text-lg active:scale-[0.98] transition-transform disabled:opacity-50"
         >
           Create Multiplayer Table
         </button>
 
         <button
           onClick={() => setShowJoin(!showJoin)}
-          className="w-full bg-gray-800 border border-gray-600 text-white font-bold py-4 px-6 rounded-xl text-lg active:scale-[0.98] transition-transform"
+          className="w-full bg-gray-800 border border-gray-600 text-white font-bold py-3.5 px-6 rounded-xl text-lg active:scale-[0.98] transition-transform"
         >
           Join Table
         </button>
@@ -368,11 +358,15 @@ export default function Home({ playerName, setPlayerName }) {
         <button
           onClick={startTraining}
           disabled={loading}
-          className="w-full bg-gradient-to-r from-emerald-700 to-emerald-500 text-white font-bold py-4 px-6 rounded-xl text-lg active:scale-[0.98] transition-transform disabled:opacity-50"
+          className="w-full bg-gradient-to-r from-emerald-700 to-emerald-500 text-white font-bold py-3.5 px-6 rounded-xl text-lg active:scale-[0.98] transition-transform disabled:opacity-50"
         >
           Training Mode
         </button>
       </div>
+
+      {failed && (
+        <div role="alert" className="mt-4 text-red-400 text-sm">Could not reach the server. Please try again.</div>
+      )}
 
       {/* Loading */}
       {loading && !shareLink && (
@@ -441,9 +435,7 @@ export default function Home({ playerName, setPlayerName }) {
         )}
       </div>
 
-      {/* Footer */}
-      <div className="mt-auto pt-6 text-center text-gray-600 text-xs">
-        <p>Real-time coaching &bull; AI opponents &bull; Multiplayer</p>
+      </div>
       </div>
     </div>
   );

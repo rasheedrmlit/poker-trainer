@@ -54,7 +54,7 @@ export default function TableChat({ lastAction, handComplete, playerId }) {
     else if (lastAction.type === 'allin') category = 'allin';
 
     const line = getRandomLine(category);
-    const msg = { sender: lastAction.playerName || 'AI', text: line, ts: Date.now(), isAI: true };
+    const msg = { sender: lastAction.player || 'AI', text: line, ts: Date.now(), isAI: true };
     setMessages(prev => [...prev.slice(-30), msg]);
     if (!open) setUnread(u => u + 1);
   }, [lastAction]);
@@ -88,7 +88,7 @@ export default function TableChat({ lastAction, handComplete, playerId }) {
       {/* Toggle button */}
       <button
         onClick={() => { setOpen(!open); setUnread(0); }}
-        className="absolute bottom-20 right-2 z-30 w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform"
+        className="absolute bottom-2 left-2 z-30 w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform"
         style={{
           background: 'rgba(0,0,0,0.6)',
           border: '1px solid rgba(255,255,255,0.1)',
@@ -104,7 +104,7 @@ export default function TableChat({ lastAction, handComplete, playerId }) {
 
       {/* Chat panel */}
       {open && (
-        <div className="absolute bottom-20 right-2 z-40 w-64 max-h-60 rounded-xl overflow-hidden animate-fade-in"
+        <div className="absolute bottom-2 left-12 z-40 w-64 max-h-60 rounded-xl overflow-hidden animate-fade-in"
           style={{
             background: 'rgba(15,15,25,0.95)',
             border: '1px solid rgba(255,255,255,0.1)',

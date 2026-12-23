@@ -7,7 +7,6 @@ const { nanoid } = require('nanoid');
 
 const GameEngine = require('./game/GameEngine');
 const { AIEngine, AI_PROFILES } = require('./ai/AIEngine');
-const GTOEngine = require('./gto/GTOEngine');
 const CoachingEngine = require('./coaching/CoachingEngine');
 const { GAME_STATES, ACTIONS } = require('../shared/constants');
 
@@ -15,6 +14,7 @@ const app = express();
 const server = http.createServer(app);
 
 const io = new Server(server, {
+  maxHttpBufferSize: 1e5,
   cors: {
     origin: process.env.NODE_ENV === 'production'
       ? process.env.CLIENT_URL || '*'
@@ -37,11 +37,62 @@ if (process.env.NODE_ENV === 'production') {
   });
 }
 
-// Game tables
+// How long a dropped player keeps their seat.
+const RECONNECT_GRACE_MS = 60_000;
+// Tables nobody has sat at (e.g. an abandoned invite link) are swept after this.
+const EMPTY_TABLE_MS = 60 * 60_000;
+const MAX_TABLES = 500;
+
+// Pauses that keep the action readable without dragging.
+const PACE = { fold: 250, act: 550, street: 900, deal: 900 };
+
 const tables = new Map();
-const playerSockets = new Map();
 const coaching = new CoachingEngine();
-const gtoEngine = new GTOEngine();
+
+function createTable(id, config, extra = {}) {
+  const table = {
+    id,
+    engine: new GameEngine(id, config),
+    aiEngines: new Map(),
+    sockets: new Map(), // playerId -> live socket
+    tokens: new Map(),  // playerId -> secret needed to reclaim the seat
+    timer: null,
+    createdAt: Date.now(),
+    ...extra
+  };
+  tables.set(id, table);
+  return table;
+}
+
+function closeTable(table) {
+  clearTimeout(table.timer);
+  tables.delete(table.id);
+}
+
+setInterval(() => {
+  for (const table of tables.values()) {
+    const hasHumans = table.engine.getSeatedPlayers().some(p => !p.isAI);
+    if (!hasHumans && Date.now() - table.createdAt > EMPTY_TABLE_MS) closeTable(table);
+  }
+}, 10 * 60_000).unref();
+
+function addAI(table, aiType) {
+  const profile = AI_PROFILES[aiType];
+  if (!profile) return false;
+  const id = `ai_${aiType}_${nanoid(4)}`;
+  if (table.engine.addPlayer(id, profile.name, true, aiType) === -1) return false;
+  table.aiEngines.set(id, new AIEngine(aiType));
+  return true;
+}
+
+function shuffledTypes() {
+  const types = Object.keys(AI_PROFILES);
+  for (let i = types.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [types[i], types[j]] = [types[j], types[i]];
+  }
+  return types;
+}
 
 // REST API
 app.get('/api/health', (req, res) => {
@@ -49,464 +100,296 @@ app.get('/api/health', (req, res) => {
 });
 
 app.get('/api/tables', (req, res) => {
-  const tableList = [];
-  for (const [id, table] of tables) {
-    tableList.push({
-      id,
-      players: table.engine.getSeatedPlayers().length,
-      maxPlayers: table.engine.config.maxPlayers,
-      state: table.engine.state,
-      blinds: `${table.engine.config.smallBlind}/${table.engine.config.bigBlind}`
-    });
-  }
-  res.json(tableList);
-});
-
-app.post('/api/tables', (req, res) => {
-  const { config } = req.body || {};
-  const tableId = nanoid(8);
-  const engine = new GameEngine(tableId, config);
-  tables.set(tableId, { engine, aiEngines: new Map(), autoPlay: null });
-  res.json({ tableId, url: `/table/${tableId}` });
+  res.json([...tables.values()].map(({ id, engine }) => ({
+    id,
+    players: engine.getSeatedPlayers().length,
+    maxPlayers: engine.config.maxPlayers,
+    state: engine.state,
+    blinds: `${engine.config.smallBlind}/${engine.config.bigBlind}`
+  })));
 });
 
 app.get('/api/ai-profiles', (req, res) => {
   res.json(AIEngine.getProfiles());
 });
 
-// Create a quick play table with AI opponents
-app.post('/api/quick-play', (req, res) => {
-  const { playerName, aiCount = 9, aiTypes, config } = req.body || {};
-  const tableId = nanoid(8);
-  const engine = new GameEngine(tableId, { maxPlayers: 10, ...config });
-  const table = { engine, aiEngines: new Map(), autoPlay: null };
-  tables.set(tableId, table);
+const requireCapacity = (req, res, next) => {
+  if (tables.size >= MAX_TABLES) return res.status(503).json({ error: 'Too many open tables, try again later' });
+  next();
+};
 
-  // Add AI players — full ring (9 AI + 1 human = 10 players)
-  const allTypes = ['gto_bot', 'aggro_pro', 'loose_rec', 'nit_reg', 'elite_hybrid', 'maniac', 'rock', 'trappy', 'calling_station', 'lag_shark'];
-  // Shuffle to randomize table composition
-  for (let i = allTypes.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [allTypes[i], allTypes[j]] = [allTypes[j], allTypes[i]];
-  }
-  // Use all available types up to aiCount, cycling if needed
-  const types = aiTypes || allTypes.slice(0, Math.min(aiCount, allTypes.length));
-
-  for (let i = 0; i < Math.min(types.length, 5); i++) {
-    const aiType = types[i];
-    const profile = AI_PROFILES[aiType];
-    const aiId = `ai_${aiType}_${nanoid(4)}`;
-    engine.addPlayer(aiId, profile?.name || aiType, true, aiType);
-    table.aiEngines.set(aiId, new AIEngine(aiType));
-  }
-
-  res.json({ tableId, url: `/table/${tableId}` });
+app.post('/api/tables', requireCapacity, (req, res) => {
+  const table = createTable(nanoid(8), req.body?.config);
+  res.json({ tableId: table.id, url: `/table/${table.id}` });
 });
 
-// Training mode - specific scenarios
-app.post('/api/training', (req, res) => {
-  const { scenario = 'random', playerName, config } = req.body || {};
-  const tableId = `train_${nanoid(8)}`;
-  const engine = new GameEngine(tableId, { maxPlayers: 10, ...config });
-  const table = { engine, aiEngines: new Map(), autoPlay: null, isTraining: true, scenario };
-  tables.set(tableId, table);
-
-  // Add 9 AI opponents for training — full ring with varied personalities
-  const allTrainTypes = ['gto_bot', 'aggro_pro', 'nit_reg', 'loose_rec', 'elite_hybrid', 'maniac', 'rock', 'trappy', 'calling_station', 'lag_shark'];
-  // Shuffle to randomize
-  for (let i = allTrainTypes.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [allTrainTypes[i], allTrainTypes[j]] = [allTrainTypes[j], allTrainTypes[i]];
+// Quick play against AI opponents, always leaving one seat for the human
+app.post('/api/quick-play', requireCapacity, (req, res) => {
+  const { aiCount, aiTypes, config } = req.body || {};
+  const table = createTable(nanoid(8), config);
+  const seats = table.engine.config.maxPlayers - 1;
+  const requested = Number.isInteger(aiCount) ? Math.max(1, aiCount) : seats;
+  const types = Array.isArray(aiTypes) ? aiTypes.filter(t => Object.hasOwn(AI_PROFILES, t)) : [];
+  for (const type of (types.length ? types : shuffledTypes()).slice(0, Math.min(seats, requested))) {
+    addAI(table, type);
   }
-  const types = allTrainTypes.slice(0, 9);
-  for (const aiType of types) {
-    const profile = AI_PROFILES[aiType];
-    const aiId = `ai_${aiType}_${nanoid(4)}`;
-    engine.addPlayer(aiId, profile.name, true, aiType);
-    table.aiEngines.set(aiId, new AIEngine(aiType));
-  }
-
-  res.json({ tableId, url: `/table/${tableId}` });
+  res.json({ tableId: table.id, url: `/table/${table.id}` });
 });
 
-// Socket.IO connection handling
+// Training mode: a full ring of varied opponents
+app.post('/api/training', requireCapacity, (req, res) => {
+  const table = createTable(`train_${nanoid(8)}`, req.body?.config, { isTraining: true });
+  for (const type of shuffledTypes().slice(0, table.engine.config.maxPlayers - 1)) addAI(table, type);
+  res.json({ tableId: table.id, url: `/table/${table.id}` });
+});
+
 io.on('connection', (socket) => {
-  let currentTableId = null;
-  let currentPlayerId = null;
+  let seat = null; // { table, playerId }
+  let previous = null; // the seat this connection last stood up from
 
-  socket.on('join-table', ({ tableId, playerName, playerId }) => {
-    let table = tables.get(tableId);
-    if (!table) {
-      // Auto-create table
-      const engine = new GameEngine(tableId);
-      table = { engine, aiEngines: new Map(), autoPlay: null };
-      tables.set(tableId, table);
-    }
-
-    currentTableId = tableId;
-    currentPlayerId = playerId || `player_${nanoid(6)}`;
-
-    const seat = table.engine.addPlayer(currentPlayerId, playerName || 'You');
-    if (seat === -1) {
-      socket.emit('error', { message: 'Table is full' });
-      return;
-    }
-
-    playerSockets.set(currentPlayerId, socket);
-    socket.join(tableId);
-
-    socket.emit('joined', {
-      playerId: currentPlayerId,
-      seatIndex: seat,
-      tableId,
-      gameState: table.engine.getGameState(currentPlayerId)
-    });
-
-    io.to(tableId).emit('game-state', table.engine.getGameState());
-
-    // Auto-start if enough players
-    if (table.engine.canStartHand() && table.engine.state === GAME_STATES.WAITING) {
-      setTimeout(() => startHand(tableId), 500);
+  /** Register a handler that only runs while seated and cannot crash the server. */
+  const on = (event, handler) => socket.on(event, (payload) => {
+    if (!seat || tables.get(seat.table.id) !== seat.table) return;
+    try {
+      handler(seat.table, seat.playerId, payload || {});
+    } catch (err) {
+      console.error(`Error handling ${event}:`, err);
+      socket.emit('error', { message: 'Something went wrong' });
     }
   });
 
-  socket.on('player-action', ({ action }) => {
-    if (!currentTableId || !currentPlayerId) return;
-    const table = tables.get(currentTableId);
-    if (!table) return;
+  const standUp = () => {
+    if (!seat) return;
+    const { table, playerId } = seat;
+    previous = seat;
+    seat = null;
+    socket.leave(table.id);
+    // A newer connection may already have taken this seat over.
+    if (table.sockets.get(playerId) !== socket) return;
 
-    const currentPlayer = table.engine.getCurrentPlayer();
-    if (!currentPlayer || currentPlayer.id !== currentPlayerId) {
+    table.sockets.delete(playerId);
+    const player = table.engine.players.get(playerId);
+    if (!player) return;
+    player.connected = false;
+    broadcastGameState(table);
+    setTimeout(() => {
+      if (!table.sockets.has(playerId)) dropPlayer(table, playerId);
+    }, RECONNECT_GRACE_MS);
+  };
+
+  socket.on('join-table', (payload) => {
+    const { tableId, playerName, playerId, token } = payload || {};
+    if (typeof tableId !== 'string' || !/^[\w-]{1,40}$/.test(tableId)) {
+      socket.emit('error', { message: 'Invalid table code' });
+      return;
+    }
+    if (seat?.table.id === tableId && tables.has(tableId)) return;
+    standUp();
+
+    let table = tables.get(tableId);
+    if (!table) {
+      if (tables.size >= MAX_TABLES) {
+        socket.emit('error', { message: 'Too many open tables, try again later' });
+        return;
+      }
+      table = createTable(tableId);
+    }
+    const { engine } = table;
+
+    const ownSeat = previous?.table === table;
+    let id = ownSeat ? previous.playerId : playerId;
+    const existing = engine.players.get(id);
+    const returning = existing && !existing.leaving &&
+      (ownSeat || (token && table.tokens.get(id) === token));
+    if (returning) {
+      existing.connected = true;
+    } else {
+      id = `player_${nanoid(8)}`;
+      const name = String(playerName || 'Player').trim().slice(0, 20) || 'Player';
+      if (engine.addPlayer(id, name) === -1) {
+        socket.emit('error', { message: 'Table is full' });
+        return;
+      }
+      table.tokens.set(id, nanoid());
+    }
+
+    seat = { table, playerId: id };
+    table.sockets.set(id, socket);
+    socket.join(tableId);
+    socket.emit('joined', {
+      playerId: id,
+      token: table.tokens.get(id),
+      tableId,
+      gameState: engine.getGameState(id)
+    });
+    broadcastGameState(table);
+
+    // Sitting down starts a waiting table, and restarts one left between hands.
+    const idle = engine.state === GAME_STATES.WAITING ||
+      (engine.state === GAME_STATES.HAND_COMPLETE && table.sockets.size === 1);
+    if (idle && engine.canStartHand()) schedule(table, startHand, 700);
+  });
+
+  on('player-action', (table, playerId, { action }) => {
+    const { engine } = table;
+    if (engine.getCurrentPlayer()?.id !== playerId) {
       socket.emit('error', { message: 'Not your turn' });
       return;
     }
 
-    // Get coaching analysis before processing
-    const preActionState = table.engine.getGameState(currentPlayerId);
-    const recommendation = coaching.getRealtimeSuggestion(preActionState, currentPlayerId);
+    // Advice has to be worked out before the action changes the hand.
+    const before = engine.getGameState(playerId);
+    const advice = coaching.getRealtimeSuggestion(before, playerId);
 
-    const result = table.engine.processAction(currentPlayerId, action);
-
+    const result = engine.processAction(playerId, action);
     if (!result.success) {
       socket.emit('error', { message: result.error });
       return;
     }
 
-    // Send coaching feedback
-    if (recommendation) {
-      const analysis = coaching.analyzeHandAction(action, preActionState, currentPlayerId);
-      socket.emit('coaching-feedback', { recommendation: recommendation.recommendation, analysis, tip: recommendation.tip });
+    if (advice) {
+      const analysis = coaching.analyzeHandAction(action, before, playerId, advice.recommendation);
+      socket.emit('coaching-feedback', { recommendation: advice.recommendation, analysis, tip: advice.tip });
     }
-
-    // Broadcast updated state
-    broadcastGameState(currentTableId);
-
-    // Emit action to all players
-    io.to(currentTableId).emit('player-acted', result.action);
-
-    if (result.handComplete) {
-      handleHandComplete(currentTableId, result);
-    } else if (result.advanceStreet) {
-      io.to(currentTableId).emit('street-advanced', { street: table.engine.state });
-      // Process AI actions after street advance
-      setTimeout(() => processAIActions(currentTableId), 300);
-    } else {
-      // Process next AI action if applicable
-      setTimeout(() => processAIActions(currentTableId), 200);
-    }
+    afterAction(table, result);
   });
 
-  socket.on('get-suggestion', () => {
-    if (!currentTableId || !currentPlayerId) return;
-    const table = tables.get(currentTableId);
-    if (!table) return;
-
-    const gameState = table.engine.getGameState(currentPlayerId);
-    const suggestion = coaching.getRealtimeSuggestion(gameState, currentPlayerId);
-    socket.emit('suggestion', suggestion);
+  on('get-suggestion', (table, playerId) => {
+    socket.emit('suggestion', coaching.getRealtimeSuggestion(table.engine.getGameState(playerId), playerId));
   });
 
-  socket.on('get-hand-analysis', ({ handIndex }) => {
-    if (!currentTableId || !currentPlayerId) return;
-    const table = tables.get(currentTableId);
-    if (!table) return;
-
+  on('get-hand-analysis', (table, playerId, { handNumber }) => {
     const history = table.engine.handHistory;
-    const hand = handIndex !== undefined ? history[handIndex] : history[history.length - 1];
-    if (hand) {
-      const analysis = coaching.getPostHandAnalysis(hand, currentPlayerId);
-      socket.emit('hand-analysis', analysis);
-    }
+    const hand = handNumber == null ? history.at(-1) : history.find(h => h.handNumber === handNumber);
+    const analysis = coaching.getPostHandAnalysis(hand, playerId);
+    if (analysis) socket.emit('hand-analysis', analysis);
   });
 
-  socket.on('get-session-summary', () => {
-    if (!currentTableId || !currentPlayerId) return;
-    const table = tables.get(currentTableId);
-    if (!table) return;
-
-    const summary = coaching.getSessionSummary(currentPlayerId, table.engine.handHistory);
-    socket.emit('session-summary', summary);
+  on('get-session-summary', (table, playerId) => {
+    socket.emit('session-summary', coaching.getSessionSummary(playerId, table.engine.handHistory));
   });
 
-  socket.on('get-leak-report', () => {
-    if (!currentPlayerId) return;
-    const report = coaching.getLeakReport(currentPlayerId);
-    socket.emit('leak-report', report);
+  on('get-leak-report', (table, playerId) => {
+    socket.emit('leak-report', coaching.getLeakReport(playerId));
   });
 
-  socket.on('get-hand-history', () => {
-    if (!currentTableId) return;
-    const table = tables.get(currentTableId);
-    if (!table) return;
-    socket.emit('hand-history', table.engine.handHistory);
+  on('get-hand-history', (table, playerId) => {
+    socket.emit('hand-history', table.engine.getHandHistory(playerId));
   });
 
-  socket.on('start-next-hand', () => {
-    if (!currentTableId) return;
-    const table = tables.get(currentTableId);
-    if (!table) return;
-    if (table.engine.state === GAME_STATES.HAND_COMPLETE || table.engine.state === GAME_STATES.WAITING) {
-      startHand(currentTableId);
-    }
-  });
+  on('start-next-hand', (table) => startHand(table));
 
-  socket.on('add-ai', ({ aiType }) => {
-    if (!currentTableId) return;
-    const table = tables.get(currentTableId);
-    if (!table) return;
-
-    const profile = AI_PROFILES[aiType];
-    if (!profile) return;
-
-    const aiId = `ai_${aiType}_${nanoid(4)}`;
-    const seat = table.engine.addPlayer(aiId, profile.name, true, aiType);
-    if (seat >= 0) {
-      table.aiEngines.set(aiId, new AIEngine(aiType));
-      broadcastGameState(currentTableId);
-    }
-  });
-
-  socket.on('disconnect', () => {
-    if (currentPlayerId) {
-      playerSockets.delete(currentPlayerId);
-      if (currentTableId) {
-        const table = tables.get(currentTableId);
-        if (table) {
-          const player = table.engine.players.get(currentPlayerId);
-          if (player) {
-            player.connected = false;
-            // Don't remove immediately - allow reconnect
-            setTimeout(() => {
-              const p = table.engine.players.get(currentPlayerId);
-              if (p && !p.connected) {
-                table.engine.removePlayer(currentPlayerId);
-                broadcastGameState(currentTableId);
-
-                // Clean up empty tables
-                if (table.engine.getSeatedPlayers().filter(p => !p.isAI).length === 0) {
-                  if (table.autoPlay) clearInterval(table.autoPlay);
-                  tables.delete(currentTableId);
-                }
-              }
-            }, 60000);
-          }
-          broadcastGameState(currentTableId);
-        }
-      }
-    }
-  });
-
-  socket.on('reconnect-player', ({ tableId, playerId }) => {
-    const table = tables.get(tableId);
-    if (!table) {
-      socket.emit('error', { message: 'Table not found' });
+  on('add-ai', (table, playerId, { aiType }) => {
+    if (!Object.hasOwn(AI_PROFILES, String(aiType)) || !addAI(table, aiType)) {
+      socket.emit('error', { message: 'Could not add that opponent' });
       return;
     }
-
-    const player = table.engine.players.get(playerId);
-    if (player) {
-      player.connected = true;
-      currentTableId = tableId;
-      currentPlayerId = playerId;
-      playerSockets.set(playerId, socket);
-      socket.join(tableId);
-
-      socket.emit('joined', {
-        playerId,
-        seatIndex: player.seatIndex,
-        tableId,
-        gameState: table.engine.getGameState(playerId)
-      });
-    }
+    broadcastGameState(table);
+    if (table.engine.state === GAME_STATES.WAITING) schedule(table, startHand, 700);
   });
+
+  socket.on('leave-table', standUp);
+  socket.on('disconnect', standUp);
 });
 
-function broadcastGameState(tableId) {
-  const table = tables.get(tableId);
-  if (!table) return;
-
-  // Send personalized state to each human player
-  for (const [playerId, player] of table.engine.players) {
-    if (!player.isAI && playerSockets.has(playerId)) {
-      const socket = playerSockets.get(playerId);
-      socket.emit('game-state', table.engine.getGameState(playerId));
+/** Run the table's next step after a pause, replacing any step already queued. */
+function schedule(table, step, delay) {
+  clearTimeout(table.timer);
+  table.timer = setTimeout(() => {
+    if (tables.get(table.id) !== table) return;
+    try {
+      step(table);
+    } catch (err) {
+      console.error(`Table ${table.id} step failed:`, err);
     }
+  }, delay);
+}
+
+function dropPlayer(table, playerId) {
+  if (tables.get(table.id) !== table || !table.engine.players.has(playerId)) return;
+  const result = table.engine.removePlayer(playerId);
+  table.tokens.delete(playerId);
+  coaching.forget(playerId);
+
+  const humansLeft = table.engine.getSeatedPlayers().some(p => !p.isAI && !p.leaving);
+  if (!humansLeft) closeTable(table);
+  else if (result) afterAction(table, result);
+  else broadcastGameState(table);
+}
+
+/** Send every connected human the table as they are allowed to see it. */
+function broadcastGameState(table) {
+  for (const [playerId, socket] of table.sockets) {
+    socket.emit('game-state', table.engine.getGameState(playerId));
   }
 }
 
-function startHand(tableId) {
-  const table = tables.get(tableId);
-  if (!table) return;
-
-  const started = table.engine.startHand();
-  if (!started) return;
-
-  broadcastGameState(tableId);
-  io.to(tableId).emit('hand-started', { handNumber: table.engine.handNumber });
-
-  // Process AI actions if AI goes first
-  setTimeout(() => processAIActions(tableId), 300);
-
-  // Watchdog: if an AI player is still current after 5s, force their action
-  scheduleAIWatchdog(tableId);
+function startHand(table) {
+  if (!table.engine.startHand()) return;
+  io.to(table.id).emit('hand-started', { handNumber: table.engine.handNumber });
+  broadcastGameState(table);
+  // The blinds can put everyone all-in, in which case the hand is already over.
+  if (table.engine.lastResult) schedule(table, announceResult, PACE.deal);
+  else schedule(table, playAI, PACE.deal);
 }
 
-// Safety watchdog — if an AI player hasn't acted within 5 seconds, force them
-function scheduleAIWatchdog(tableId) {
-  setTimeout(() => {
-    const table = tables.get(tableId);
-    if (!table) return;
+/** Tell everyone what happened and queue whatever comes next. */
+function afterAction(table, result) {
+  broadcastGameState(table);
+  if (result.action) io.to(table.id).emit('player-acted', result.action);
 
-    const currentPlayer = table.engine.getCurrentPlayer();
-    if (!currentPlayer || !currentPlayer.isAI) return;
-
-    // AI is stuck — force check or fold
-    console.warn(`AI watchdog triggered for ${currentPlayer.name} on table ${tableId}`);
-    const toCall = (table.engine.currentBet || 0) - (currentPlayer.bet || 0);
-    const fallback = toCall === 0 ? { type: 'check' } : { type: 'fold' };
-
-    try {
-      const result = table.engine.processAction(currentPlayer.id, fallback);
-      if (result && result.success) {
-        broadcastGameState(tableId);
-        io.to(tableId).emit('player-acted', result.action);
-
-        if (result.handComplete) {
-          handleHandComplete(tableId, result);
-        } else {
-          setTimeout(() => processAIActions(tableId), 200);
-          scheduleAIWatchdog(tableId);
-        }
-      }
-    } catch (e) {
-      console.error('Watchdog fallback failed:', e.message);
-    }
-  }, 5000);
+  if (result.handComplete) {
+    clearTimeout(table.timer);
+    announceResult(table);
+    return;
+  }
+  if (result.advanceStreet) io.to(table.id).emit('street-advanced', { street: table.engine.state });
+  const pause = result.advanceStreet ? PACE.street
+    : result.action?.type === ACTIONS.FOLD ? PACE.fold : PACE.act;
+  schedule(table, playAI, pause);
 }
 
-function processAIActions(tableId) {
-  const table = tables.get(tableId);
-  if (!table) return;
+/** Let the bot whose turn it is act. Does nothing on a human's turn. */
+function playAI(table) {
+  const { engine } = table;
+  const player = engine.getCurrentPlayer();
+  if (!player?.isAI) return;
 
-  const currentPlayer = table.engine.getCurrentPlayer();
-  if (!currentPlayer || !currentPlayer.isAI) return;
-
-  const aiEngine = table.aiEngines.get(currentPlayer.id);
-
-  // Build a safe fallback action (check if possible, otherwise fold)
-  const gameState = table.engine.getGameState(currentPlayer.id);
-  const toCall = gameState.currentBet - (currentPlayer.bet || 0);
-  const fallbackAction = toCall === 0 ? { type: 'check' } : { type: 'fold' };
-
-  let decision;
+  let result = null;
   try {
-    if (aiEngine) {
-      decision = aiEngine.decide(gameState, currentPlayer.id);
-    }
+    const decision = table.aiEngines.get(player.id)?.decide(engine.getGameState(player.id), player.id);
+    if (decision) result = engine.processAction(player.id, decision);
+    if (result && !result.success) console.warn(`${player.name} tried an illegal action: ${result.error}`);
   } catch (err) {
-    console.error(`AI decision error for ${currentPlayer.name}:`, err.message);
+    console.error(`AI error for ${player.name}:`, err);
   }
 
-  // If AI returned nothing, use the fallback so the game never hangs
-  if (!decision) {
-    decision = fallbackAction;
+  // Never let a bot stall the game.
+  if (!result?.success) {
+    const type = engine.currentBet > player.bet ? ACTIONS.FOLD : ACTIONS.CHECK;
+    result = engine.processAction(player.id, { type });
   }
-
-  let result;
-  try {
-    result = table.engine.processAction(currentPlayer.id, decision);
-  } catch (err) {
-    console.error(`AI processAction error for ${currentPlayer.name}:`, err.message);
-    // Force a fallback action
-    try {
-      result = table.engine.processAction(currentPlayer.id, fallbackAction);
-    } catch (err2) {
-      console.error(`AI fallback also failed for ${currentPlayer.name}:`, err2.message);
-      return; // give up — next human action or timeout will recover
-    }
-  }
-
-  if (result && result.success) {
-    broadcastGameState(tableId);
-    io.to(tableId).emit('player-acted', result.action);
-
-    if (result.handComplete) {
-      handleHandComplete(tableId, result);
-    } else if (result.advanceStreet) {
-      io.to(tableId).emit('street-advanced', { street: table.engine.state });
-      setTimeout(() => processAIActions(tableId), 300);
-    } else {
-      setTimeout(() => processAIActions(tableId), 200);
-    }
-  } else {
-    // Action failed — force fold/check to keep game moving
-    console.warn(`AI action failed for ${currentPlayer.name}, forcing fallback`);
-    try {
-      const fallbackResult = table.engine.processAction(currentPlayer.id, fallbackAction);
-      if (fallbackResult && fallbackResult.success) {
-        broadcastGameState(tableId);
-        io.to(tableId).emit('player-acted', fallbackResult.action);
-        if (fallbackResult.handComplete) {
-          handleHandComplete(tableId, fallbackResult);
-        } else {
-          setTimeout(() => processAIActions(tableId), 200);
-        }
-      }
-    } catch (e) {
-      console.error('Fallback also failed:', e.message);
-    }
-  }
+  afterAction(table, result);
 }
 
-function handleHandComplete(tableId, result) {
-  const table = tables.get(tableId);
-  if (!table) return;
-
-  // Broadcast updated game state (stacks should reflect pot distribution)
-  broadcastGameState(tableId);
-
-  // Send showdown data
-  io.to(tableId).emit('hand-complete', {
-    winners: result.winners,
-    showdown: result.showdown || false,
-    players: table.engine.getSeatedPlayers().map(p => ({
-      id: p.id,
-      name: p.name,
-      holeCards: p.holeCards,
-      folded: p.folded,
-      stack: p.stack
-    })),
-    communityCards: table.engine.communityCards
-  });
-
-  // Send one more game state update after a short delay to ensure client has final stacks
-  setTimeout(() => broadcastGameState(tableId), 200);
+function announceResult(table) {
+  const { engine } = table;
+  for (const [playerId, socket] of table.sockets) {
+    const hand = engine.getHandHistory(playerId).at(-1);
+    const view = engine.getGameState(playerId);
+    socket.emit('hand-complete', {
+      winners: hand.winners,
+      showdown: hand.showdown,
+      pot: hand.pot,
+      communityCards: hand.communityCards,
+      players: view.players.filter(p => p.dealtIn)
+    });
+  }
 }
 
 // Serve client in production (exclude tactical-combat and API routes)
 if (process.env.NODE_ENV === 'production') {
   app.get('*', (req, res) => {
-    if (req.path.startsWith('/tactical-combat')) return;
     res.sendFile(path.join(__dirname, '..', 'client', 'dist', 'index.html'));
   });
 }

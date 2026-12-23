@@ -14,10 +14,13 @@ export default function PreflopBadge({ cards, effectiveBB = 100, compact = false
 
   const { key, winEquity, tierLabel, tierColor, description, deepBonus } = data;
 
-  // Mobile: right of hero cards, same row; Desktop: centered below cards
-  const posStyle = compact
-    ? { position: 'absolute', left: '70%', bottom: '6%', transform: 'translateX(-50%)', zIndex: 30 }
-    : { position: 'absolute', left: '50%', bottom: '30%', transform: 'translateX(-50%)', zIndex: 30 };
+  // Compact: over the empty board, details opening down. Otherwise: on the open
+  // felt between the board and the hero, details opening up.
+  const posStyle = {
+    position: 'absolute', zIndex: 30, left: '50%', transform: 'translateX(-50%)',
+    display: 'flex', alignItems: 'center',
+    ...(compact ? { flexDirection: 'column', top: '38%' } : { flexDirection: 'column-reverse', bottom: '30%' })
+  };
 
   return (
     <div style={posStyle} className="animate-fade-in" onClick={() => setExpanded(!expanded)}>
@@ -52,7 +55,8 @@ export default function PreflopBadge({ cards, effectiveBB = 100, compact = false
         <div
           className="animate-slide-up"
           style={{
-            marginTop: 6,
+            margin: '6px 0',
+            width: 'max-content',
             borderRadius: 12,
             padding: '10px 14px',
             fontSize: 12,

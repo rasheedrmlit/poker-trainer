@@ -339,6 +339,7 @@ export function playSoundForAction(type) {
     case 'fold': playFold(); break;
     case 'check': playCheck(); break;
     case 'call': playChips(); break;
+    case 'bet':
     case 'raise': playChips(); break;
     case 'allin': playAllIn(); break;
   }

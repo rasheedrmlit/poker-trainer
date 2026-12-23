@@ -23,6 +23,12 @@ export function formatChips(amount) {
   return `$${amount.toFixed(2)}`;
 }
 
+/** Signed amount, e.g. +$12 or -$4. */
+export function formatNet(amount) {
+  const sign = amount > 0 ? '+' : amount < 0 ? '-' : '';
+  return sign + formatChips(Math.abs(amount || 0));
+}
+
 export function getPositionColor(position) {
   const colors = {
     BTN: '#d4af37',

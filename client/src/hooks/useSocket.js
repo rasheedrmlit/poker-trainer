@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { io } from 'socket.io-client';
 
-const SERVER_URL = import.meta.env.PROD ? '' : 'http://localhost:3000';
+// Remember the seat for this tab, so a refresh or dropped connection returns to
+// it. The token proves the seat is ours; player ids are visible to everyone.
+const SEAT_KEY = 'poker_seat';
+function savedSeat(tableId) {
+  try {
+    const seat = JSON.parse(sessionStorage.getItem(SEAT_KEY));
+    return seat?.tableId === tableId ? seat : null;
+  } catch { return null; }
+}
 
 export function useSocket() {
   const socketRef = useRef(null);
   const [connected, setConnected] = useState(false);
   const [gameState, setGameState] = useState(null);
   const [playerId, setPlayerId] = useState(null);
-  const [tableId, setTableId] = useState(null);
   const [coaching, setCoaching] = useState(null);
   const [handAnalysis, setHandAnalysis] = useState(null);
   const [sessionSummary, setSessionSummary] = useState(null);
@@ -17,13 +24,15 @@ export function useSocket() {
   const [lastAction, setLastAction] = useState(null);
   const [handComplete, setHandComplete] = useState(null);
   const [error, setError] = useState(null);
+  const actionTimer = useRef(null);
+  const errorTimer = useRef(null);
 
   useEffect(() => {
-    const socket = io(SERVER_URL, {
+    const socket = io({
       transports: ['websocket', 'polling'],
       reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 1000
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000
     });
 
     socketRef.current = socket;
@@ -33,21 +42,20 @@ export function useSocket() {
 
     socket.on('joined', (data) => {
       setPlayerId(data.playerId);
-      setTableId(data.tableId);
       setGameState(data.gameState);
-      // Save for reconnect
-      localStorage.setItem('poker_playerId', data.playerId);
-      localStorage.setItem('poker_tableId', data.tableId);
+      sessionStorage.setItem(SEAT_KEY, JSON.stringify({
+        tableId: data.tableId, playerId: data.playerId, token: data.token
+      }));
     });
 
     socket.on('game-state', (state) => {
       setGameState(state);
-      setError(null);
     });
 
     socket.on('player-acted', (action) => {
       setLastAction(action);
-      setTimeout(() => setLastAction(null), 2000);
+      clearTimeout(actionTimer.current);
+      actionTimer.current = setTimeout(() => setLastAction(null), 2000);
     });
 
     socket.on('hand-started', () => {
@@ -65,7 +73,8 @@ export function useSocket() {
     });
 
     socket.on('suggestion', (data) => {
-      setCoaching(prev => ({ ...prev, suggestion: data }));
+      // A new hint replaces feedback on the previous decision.
+      if (data) setCoaching({ suggestion: data });
     });
 
     socket.on('hand-analysis', (data) => {
@@ -86,25 +95,34 @@ export function useSocket() {
 
     socket.on('error', (data) => {
       setError(data.message);
-      setTimeout(() => setError(null), 3000);
+      clearTimeout(errorTimer.current);
+      errorTimer.current = setTimeout(() => setError(null), 3000);
     });
 
-    // Try reconnect
-    const savedPlayerId = localStorage.getItem('poker_playerId');
-    const savedTableId = localStorage.getItem('poker_tableId');
-    if (savedPlayerId && savedTableId) {
-      socket.emit('reconnect-player', { tableId: savedTableId, playerId: savedPlayerId });
-    }
-
     return () => {
+      clearTimeout(actionTimer.current);
+      clearTimeout(errorTimer.current);
       socket.disconnect();
     };
   }, []);
 
   const joinTable = useCallback((tid, playerName) => {
-    if (socketRef.current) {
-      socketRef.current.emit('join-table', { tableId: tid, playerName });
-    }
+    const seat = savedSeat(tid);
+    socketRef.current?.emit('join-table', {
+      tableId: tid, playerName, playerId: seat?.playerId, token: seat?.token
+    });
+  }, []);
+
+  const leaveTable = useCallback(() => {
+    socketRef.current?.emit('leave-table');
+    setGameState(null);
+    setHandComplete(null);
+    setCoaching(null);
+    setHandAnalysis(null);
+    setSessionSummary(null);
+    setLeakReport(null);
+    setHandHistory([]);
+    setLastAction(null);
   }, []);
 
   const sendAction = useCallback((action) => {
@@ -119,9 +137,9 @@ export function useSocket() {
     }
   }, []);
 
-  const getHandAnalysis = useCallback((handIndex) => {
+  const getHandAnalysis = useCallback((handNumber) => {
     if (socketRef.current) {
-      socketRef.current.emit('get-hand-analysis', { handIndex });
+      socketRef.current.emit('get-hand-analysis', { handNumber });
     }
   }, []);
 
@@ -156,10 +174,10 @@ export function useSocket() {
   }, []);
 
   return {
-    connected, gameState, playerId, tableId,
-    coaching, handAnalysis, sessionSummary, leakReport, handHistory,
+    connected, gameState, playerId,
+    coaching, setCoaching, handAnalysis, sessionSummary, leakReport, handHistory,
     lastAction, handComplete, error,
-    joinTable, sendAction, getSuggestion, getHandAnalysis,
+    joinTable, leaveTable, sendAction, getSuggestion, getHandAnalysis,
     getSessionSummary, getLeakReport, getHandHistory, startNextHand, addAI
   };
 }

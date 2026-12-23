@@ -43,14 +43,6 @@
   .btn-raise { @apply btn-action bg-yellow-500 text-black; }
   .btn-check { @apply btn-action bg-blue-600 text-white; }
 
-  .player-seat {
-    @apply absolute flex flex-col items-center;
-  }
-
-  .coaching-overlay {
-    @apply fixed bottom-24 left-4 right-4 bg-gray-900/95 backdrop-blur-sm rounded-xl p-4 border border-gold/30 animate-slide-up z-30;
-  }
-
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom, 8px);
   }
@@ -96,22 +88,11 @@
   animation: potToWinner 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* ===== MOBILE-ONLY STYLES (landscape phones) ===== */
-@media (max-height: 500px) and (orientation: landscape) {
-  .mobile-table-inset {
-    left: 2% !important;
-    right: 2% !important;
-    top: 1% !important;
-    bottom: 1% !important;
-  }
-}
-
-@media (min-height: 501px) {
-  .mobile-table-inset {
-    left: 5%;
-    right: 5%;
-    top: 2%;
-    bottom: 2%;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 

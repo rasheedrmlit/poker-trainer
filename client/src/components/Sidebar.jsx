@@ -1,5 +1,5 @@
 import Card from './Card';
-import { formatChips } from '../utils/cards';
+import { formatChips, formatNet } from '../utils/cards';
 import BankrollGraph from './BankrollGraph';
 import { ACHIEVEMENT_DEFS, getAchievements, getUnlockedCount } from '../utils/achievements';
 import { isMuted, toggleMute, getSfxVolume, setSfxVolume, getMusicVolume, setMusicVolume, isMusicPlaying, toggleMusic, loadCustomMusic, isCustomMusicLoaded, getCustomTrackName, clearCustomMusic, playCustomMusic } from '../utils/sounds';
@@ -80,7 +80,7 @@ function StatsTab({ data, bankrollHistory }) {
       <div className="grid grid-cols-2 gap-3">
         <StatCard label="Hands Played" value={data.handsPlayed} />
         <StatCard label="Hands Won" value={data.handsWon} />
-        <StatCard label="Win Rate" value={`${data.winPct || 0}%`} />
+        <StatCard label="Pots Won" value={`${data.winPct || 0}%`} />
         <StatCard label="Avg Grade" value={data.avgGrade} highlight />
       </div>
 
@@ -94,8 +94,16 @@ function StatsTab({ data, bankrollHistory }) {
         <h3 className="text-sm font-semibold text-gray-300 mb-3">Session Summary</h3>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
-            <span className="text-gray-500">Total Won</span>
-            <span className="text-green-400 font-mono">{formatChips(data.totalWon)}</span>
+            <span className="text-gray-500">Net Result</span>
+            <span className={`font-mono ${data.netProfit < 0 ? 'text-red-400' : 'text-green-400'}`}>{formatNet(data.netProfit)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-500">Biggest Win / Loss</span>
+            <span className="font-mono text-gray-300">{formatNet(data.biggestWin)} / {formatNet(data.biggestLoss)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-500">Hands Folded</span>
+            <span className="text-gray-300 font-mono">{data.handsFolded}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-gray-500">Hands Lost</span>
@@ -174,21 +182,21 @@ function HistoryTab({ data, playerId, onAnalyze, analysis }) {
 
   return (
     <div className="space-y-3">
-      {[...data].reverse().slice(0, 20).map((hand, i) => {
+      {[...data].reverse().slice(0, 20).map((hand) => {
         const playerData = hand.players.find(p => p.id === playerId);
-        const winner = hand.winners.find(w => w.playerId === playerId);
-        const isWinner = !!winner;
+        const net = playerData?.net ?? 0;
+        const review = analysis?.handNumber === hand.handNumber ? analysis : null;
 
         return (
           <div
             key={hand.handNumber}
             className="bg-gray-800 rounded-xl p-3 active:bg-gray-700 transition-colors"
-            onClick={() => onAnalyze(data.length - 1 - i)}
+            onClick={() => onAnalyze(hand.handNumber)}
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs text-gray-500">Hand #{hand.handNumber}</span>
-              <span className={`text-xs font-bold ${isWinner ? 'text-green-400' : 'text-red-400'}`}>
-                {isWinner ? `+${formatChips(winner.amount)}` : 'Lost'}
+              <span className={`text-xs font-bold ${net > 0 ? 'text-green-400' : net < 0 ? 'text-red-400' : 'text-gray-400'}`}>
+                {playerData?.folded ? 'Folded ' : ''}{formatNet(net)}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -206,6 +214,18 @@ function HistoryTab({ data, playerId, onAnalyze, analysis }) {
                 {playerData?.position}
               </span>
             </div>
+            {review && (
+              <div className="mt-3 pt-3 border-t border-gray-700 space-y-2">
+                <p className="text-sm text-gray-200">
+                  <span className="text-gold font-black mr-2">{review.overallGrade}</span>{review.summary}
+                </p>
+                {review.actions.map((a, j) => (
+                  <p key={j} className="text-xs text-gray-400 leading-relaxed">
+                    <span className="text-gray-200 font-semibold">{a.streetName}: {a.action}.</span> {a.feedback}
+                  </p>
+                ))}
+              </div>
+            )}
           </div>
         );
       })}

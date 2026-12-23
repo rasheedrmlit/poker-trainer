@@ -1,23 +1,27 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import PokerTable from '../components/PokerTable';
 import ActionBar from '../components/ActionBar';
 import CoachingPanel from '../components/CoachingPanel';
 import HandComplete from '../components/HandComplete';
+import SidePanel from '../components/SidePanel';
 import Sidebar from '../components/Sidebar';
 import TopBar from '../components/TopBar';
 import TableChat from '../components/TableChat';
 import AchievementToast from '../components/AchievementToast';
 import StreakBadge from '../components/StreakBadge';
 import { playDeal, playWin, playLose, playTurn, playSoundForAction } from '../utils/sounds';
+import { getCoachSide, setCoachSide } from '../utils/coachSide';
 import { checkAchievements } from '../utils/achievements';
 import { vibrateTurn, vibrateWin } from '../utils/vibration';
 
 export default function Table({ socket, playerName }) {
   const { tableId } = useParams();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const isTraining = searchParams.get('training') === '1';
   const [showCoaching, setShowCoaching] = useState(true);
+  const [coachSide, setSide] = useState(getCoachSide);
   const [showSidebar, setShowSidebar] = useState(false);
   const [sidebarTab, setSidebarTab] = useState('stats');
   const [showTopBar, setShowTopBar] = useState(false);
@@ -35,9 +39,9 @@ export default function Table({ socket, playerName }) {
   const [currentAchievement, setCurrentAchievement] = useState(null);
 
   const {
-    connected, gameState, playerId, coaching, handAnalysis,
+    connected, gameState, playerId, coaching, setCoaching, handAnalysis,
     sessionSummary, leakReport, handHistory, lastAction, handComplete, error,
-    joinTable, sendAction, getSuggestion, getHandAnalysis,
+    joinTable, leaveTable, sendAction, getSuggestion, getHandAnalysis,
     getSessionSummary, getLeakReport, getHandHistory, startNextHand, addAI
   } = socket;
 
@@ -46,6 +50,8 @@ export default function Table({ socket, playerName }) {
       joinTable(tableId, playerName || localStorage.getItem('poker_name') || 'Player');
     }
   }, [connected, tableId, joinTable, playerName]);
+
+  useEffect(() => leaveTable, [leaveTable]);
 
   const isMyTurn = gameState?.currentPlayerId === playerId;
   const myPlayer = gameState?.players?.find(p => p.id === playerId);
@@ -61,10 +67,11 @@ export default function Table({ socket, playerName }) {
   // Sound + vibrate on my turn
   useEffect(() => {
     if (isMyTurn) {
+      setCoaching(null); // feedback on the last decision has had its moment
       playTurn();
       vibrateTurn();
     }
-  }, [isMyTurn]);
+  }, [isMyTurn, setCoaching]);
 
   // Sound on actions
   useEffect(() => {
@@ -84,6 +91,8 @@ export default function Table({ socket, playerName }) {
   useEffect(() => {
     if (!handComplete || !playerId) return;
 
+    const me = handComplete.players?.find(p => p.id === playerId);
+    if (!me) return; // sat down mid-hand, so this one was not ours
     setHandsPlayed(p => p + 1);
     const isWinner = handComplete.winners?.some(w => w.playerId === playerId);
     const myWinAmount = handComplete.winners?.find(w => w.playerId === playerId)?.amount || 0;
@@ -95,7 +104,8 @@ export default function Table({ socket, playerName }) {
       setWinStreak(s => s + 1);
       setLoseStreak(0);
       setHandsWon(w => w + 1);
-    } else {
+    } else if (!me.folded) {
+      // Folding is part of the game, not a loss worth a sad trombone.
       playLose();
       setLoseStreak(s => s + 1);
       setWinStreak(0);
@@ -108,7 +118,7 @@ export default function Table({ socket, playerName }) {
 
     // Check achievements
     const wasUncontested = !handComplete.showdown && isWinner;
-    const wasAllIn = handComplete.players?.find(p => p.id === playerId)?.allIn;
+    const wasAllIn = me.allIn;
     const newWinStreak = isWinner ? winStreak + 1 : 0;
     const wasDown50 = startingStackRef.current && myPlayer?.stack >= startingStackRef.current &&
       bankrollHistory.some(v => v < startingStackRef.current * 0.5);
@@ -134,7 +144,8 @@ export default function Table({ socket, playerName }) {
 
   // Check A+ grade achievement
   useEffect(() => {
-    if (handAnalysis?.overallGrade === 'A+') {
+    // Re-reading an old hand from the history does not count.
+    if (handComplete && handAnalysis?.overallGrade === 'A+') {
       const newAch = checkAchievements({ gradeAPlus: true, handsPlayed, handsWon, winStreak, bigBlind: gameState?.config?.bigBlind });
       if (newAch.length > 0) setAchievementQueue(q => [...q, ...newAch]);
     }
@@ -184,26 +195,20 @@ export default function Table({ socket, playerName }) {
       {/* Collapsed top bar */}
       {!showTopBar && (
         <div
-          className="absolute top-0 left-0 right-0 z-40 flex items-center justify-between px-3 py-1"
-          style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.6) 0%, transparent 100%)' }}
+          className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#0c0e14] px-2"
         >
-          <button onClick={() => window.history.back()} className="text-gray-400 active:text-white p-1">
+          <button aria-label="Leave table" onClick={() => navigate('/')} className="text-gray-400 active:text-white p-1">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 mr-auto ml-1">
+            <span className="text-gray-400 text-xs font-medium tabular-nums">Hand #{gameState?.handNumber || 0}</span>
             <StreakBadge winStreak={winStreak} loseStreak={loseStreak} />
-            <button
-              onClick={() => setShowTopBar(true)}
-              className="text-gray-500 text-[10px] font-medium px-2 py-0.5 rounded bg-black/30 active:bg-black/60"
-            >
-              Hand #{gameState?.handNumber || 0}
-            </button>
           </div>
 
-          <button onClick={() => setShowTopBar(true)} className="text-gray-400 active:text-white p-1">
+          <button aria-label="Open menu" onClick={() => setShowTopBar(true)} className="text-gray-400 active:text-white p-1">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
             </svg>
@@ -241,44 +246,49 @@ export default function Table({ socket, playerName }) {
         </div>
       )}
 
-      {/* Poker Table */}
-      <div className="flex-1 relative min-h-0">
-        <PokerTable
-          gameState={gameState}
-          playerId={playerId}
-          lastAction={lastAction}
-          isTraining={isTraining}
-        />
+      {/* Table, with the coach in its own column beside it */}
+      <div className="flex min-h-0 flex-1">
+        <div className="relative min-w-0 flex-1" style={{ order: 1 }}>
+          <PokerTable
+            gameState={gameState}
+            playerId={playerId}
+            lastAction={lastAction}
+            handComplete={handComplete}
+            isTraining={isTraining}
+          />
+          <TableChat lastAction={lastAction} handComplete={handComplete} playerId={playerId} />
+        </div>
+
+        {(showCoaching || handComplete) && (
+          <SidePanel
+            side={coachSide}
+            title={handComplete ? 'Hand review' : 'Coach'}
+            onSwapSide={() => setSide(setCoachSide(coachSide === 'left' ? 'right' : 'left'))}
+            onClose={handComplete ? null : () => setShowCoaching(false)}
+          >
+            {handComplete ? (
+              <HandComplete
+                data={handComplete}
+                playerId={playerId}
+                onGetAnalysis={() => getHandAnalysis()}
+                analysis={handAnalysis?.handNumber === gameState.handNumber ? handAnalysis : null}
+                isTraining={isTraining}
+                onNextHand={startNextHand}
+              />
+            ) : (
+              <CoachingPanel key={gameState.actionHistory.length} coaching={coaching} />
+            )}
+          </SidePanel>
+        )}
       </div>
-
-      {/* Table Chat */}
-      <TableChat lastAction={lastAction} handComplete={handComplete} playerId={playerId} />
-
-      {/* Hand Complete Overlay */}
-      {handComplete && (
-        <HandComplete
-          data={handComplete}
-          playerId={playerId}
-          onGetAnalysis={() => getHandAnalysis()}
-          analysis={handAnalysis}
-          isTraining={isTraining}
-          onNextHand={() => startNextHand()}
-        />
-      )}
-
-      {/* Coaching Panel */}
-      {showCoaching && coaching && isMyTurn && (
-        <CoachingPanel coaching={coaching} onDismiss={() => setCoaching(null)} />
-      )}
 
       {/* Action Bar */}
       <ActionBar
         gameState={gameState}
-        playerId={playerId}
         isMyTurn={isMyTurn}
         myPlayer={myPlayer}
         onAction={handleAction}
-        onGetSuggestion={getSuggestion}
+        onGetSuggestion={() => { setShowCoaching(true); getSuggestion(); }}
         showCoaching={showCoaching}
         onToggleCoaching={() => setShowCoaching(!showCoaching)}
       />
