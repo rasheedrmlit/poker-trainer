@@ -24,7 +24,7 @@ const isTopSeat = ({ x, y }) => y < 10 && Math.abs(x - 50) < 10;
 /** Where a seat's bet lies: on the felt, on the way to the pot. */
 function betPosition(i, count, { x, y }, { compact, short }) {
   if (i === 0) return compact ? { x: 33, y: 80 } : { x: 31, y: 80 }; // beside the hero's cards, not under them
-  if (short && isTopSeat({ x, y })) return { x: 58, y: 17 }; // shares a row with the pot
+  if (short && isTopSeat({ x, y })) return { x: 61, y: 17 }; // shares a row with the pot
   if (count >= 8 && (i === 1 || i === count - 1)) { // clear of the hero's bet and of their own cards
     return { x: 50 + Math.sign(x - 50) * (compact ? 18 : 19), y: compact ? 62 : 67 };
   }
@@ -69,9 +69,10 @@ export default function PokerTable(props) {
   );
 }
 
-function TableTop({ gameState, playerId, lastAction, handComplete, isTraining = false, layout }) {
+function TableTop({ gameState, playerId, lastAction, handComplete, isTraining = false, felt: ownFelt, sign = 'Poker Trainer', layout }) {
   const { compact, short, left, top, width, height } = layout;
-  const felt = useFelt();
+  const chosenFelt = useFelt();
+  const felt = ownFelt || chosenFelt;
   const picture = tableArt(width, height, felt);
   const { players = [], communityCards: board = [], state } = gameState;
   const complete = state === 'hand_complete';
@@ -103,13 +104,13 @@ function TableTop({ gameState, playerId, lastAction, handComplete, isTraining = 
             top: '59%', fontSize: Math.min(width * 0.042, 40), letterSpacing: '0.16em', lineHeight: 1.1,
             opacity: topHand ? 0 : 0.3, transform: 'translateX(-50%) perspective(900px) rotateX(24deg)'
           }}>
-          POKER TRAINER
+          {sign.toUpperCase()}
         </div>
       )}
 
       {/* On a phone the winning hand is named here instead, the only clear strip of felt */}
       {pot > 0 && !(compact && topHand?.handName) && (
-        <div className="absolute z-10 -translate-x-1/2 -translate-y-1/2" style={{ left: short && topSeatBet ? '42%' : '50%', top: short ? '17%' : compact ? '20%' : '24%' }}>
+        <div className="absolute z-10 -translate-x-1/2 -translate-y-1/2" style={{ left: short && topSeatBet ? '39%' : '50%', top: short ? '17%' : compact ? '20%' : '24%' }}>
           <Chips amount={pot} size={compact ? 24 : 36} piles={compact ? 2 : 4} limit={compact ? 4 : 7} />
         </div>
       )}
@@ -139,7 +140,7 @@ function TableTop({ gameState, playerId, lastAction, handComplete, isTraining = 
       {topHand?.handName && (
         <div data-winning-hand className="absolute left-1/2 z-20 -translate-x-1/2 animate-fade-in whitespace-nowrap rounded-[3px] bg-ivory px-4 text-xs font-semibold text-ink shadow-lg lg:py-0.5 lg:text-sm"
           style={{ top: compact ? '20%' : '60%', translate: compact ? '0 -50%' : undefined }}>
-          {result.winners.length > 1 && result.winners.every(w => w.handName === topHand.handName) ? 'Split pot' : topHand.name}: {topHand.handName}
+          {result.split && result.winners.length > 1 && result.winners.every(w => w.handName === topHand.handName) ? 'Split pot' : topHand.name}: {topHand.handName}
         </div>
       )}
 

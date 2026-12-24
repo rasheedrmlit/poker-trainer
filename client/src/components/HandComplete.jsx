@@ -15,10 +15,14 @@ const gradeEmojis = {
   'C': 'Room to improve.', 'D': 'Needs work.', 'F': 'Big mistakes found.'
 };
 
-export default function HandComplete({ data, playerId, onGetAnalysis, analysis, onNextHand, isTraining = false }) {
+/**
+ * `autoDeal` is how many seconds to wait before the next hand, or null to wait
+ * for the player. `footer` replaces the deal button altogether.
+ */
+export default function HandComplete({ data, playerId, onGetAnalysis, analysis, onNextHand, autoDeal = null, footer = null }) {
   const [showStreets, setShowStreets] = useState(false);
   const [showImprovements, setShowImprovements] = useState(false);
-  const [countdown, setCountdown] = useState(isTraining ? null : 6);
+  const [countdown, setCountdown] = useState(footer ? null : autoDeal);
 
   const myWinner = data.winners?.find(w => w.playerId === playerId);
   const isWinner = !!myWinner;
@@ -35,16 +39,15 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
     }
   }, []);
 
-  // Auto-advance to next hand after 3s in non-training mode
   useEffect(() => {
-    if (isTraining || countdown === null) return;
+    if (footer || countdown === null) return;
     if (countdown <= 0) {
       onNextHand();
       return;
     }
     const timer = setTimeout(() => setCountdown(prev => prev - 1), 1000);
     return () => clearTimeout(timer);
-  }, [countdown, isTraining, onNextHand]);
+  }, [countdown, footer, onNextHand]);
 
   return (
     <div className="px-3 pt-3 animate-fade-in lg:px-4 lg:pt-4">
@@ -239,7 +242,7 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
 
         {/* ========== DEAL NEXT HAND ========== */}
         <div className="mt-4 sticky bottom-0 py-3 bg-[#151311]">
-          {isTraining ? (
+          {footer || (countdown === null ? (
             <>
               <button
                 onClick={onNextHand}
@@ -260,7 +263,7 @@ export default function HandComplete({ data, playerId, onGetAnalysis, analysis, 
                 Deal now
               </button>
             </div>
-          )}
+          ))}
         </div>
     </div>
   );

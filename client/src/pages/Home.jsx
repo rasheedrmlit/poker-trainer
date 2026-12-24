@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from '../components/QRCode';
 import Icon from '../components/Icon';
+import { money, useCareer } from '../campaign/career';
 import { art } from '../utils/art';
 
 const STACK_TYPES = [
@@ -41,6 +42,7 @@ function Choices({ label, options, value, onChange, columns }) {
 
 export default function Home({ playerName, setPlayerName }) {
   const navigate = useNavigate();
+  const career = useCareer();
   const [name, setName] = useState(playerName);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -214,9 +216,13 @@ export default function Home({ playerName, setPlayerName }) {
         </section>
 
         <section className="start space-y-3">
-          <button onClick={() => startQuickPlay(9)} disabled={loading} className="btn btn-gold h-14 w-full text-lg">Play vs AI</button>
-          <button onClick={startTraining} disabled={loading} className="btn btn-green h-14 w-full text-lg">Training Mode</button>
+          <button onClick={() => { saveName(); navigate('/campaign'); }} className="btn btn-gold h-14 w-full text-lg">
+            {career ? 'Continue your campaign' : 'Start a campaign'}
+            {career && <span className="font-bold tabular-nums">{money(career.bankroll)}</span>}
+          </button>
           <div className="grid grid-cols-2 gap-3">
+            <button onClick={() => startQuickPlay(9)} disabled={loading} className="btn btn-green h-12 text-[15px]">Play vs AI</button>
+            <button onClick={startTraining} disabled={loading} className="btn btn-green h-12 text-[15px]">Training Mode</button>
             <button onClick={createMultiplayer} disabled={loading} className="btn btn-slate h-12 text-[15px]">Host a table</button>
             <button onClick={() => setShowJoin(!showJoin)} aria-expanded={showJoin} className="btn btn-slate h-12 text-[15px]">Join a table</button>
           </div>

@@ -1,6 +1,6 @@
 """Renders the game's artwork with Blender (Cycles).
 
-    python art/render.py <work dir> table|chips|buttons|floor|hero [names...] [--draft]
+    python art/render.py <work dir> table|chips|buttons|floor|hero|trophies [names...] [--draft]
 
 Needs Python 3.11 with `bpy==4.5.*` and `pillow`. <work dir>/tmp must hold
 bodoni.ttf and barlow.ttf; see art/README.md. Raw renders
@@ -564,6 +564,84 @@ def hero():
     render('hero')
 
 
+def tube(name, points, radius, mat):
+    """A round bar bent through `points`."""
+    curve = bpy.data.curves.new(name, 'CURVE')
+    curve.dimensions, curve.bevel_depth, curve.bevel_resolution, curve.resolution_u = '3D', radius, 8, 24
+    spline = curve.splines.new('BEZIER')
+    spline.bezier_points.add(len(points) - 1)
+    for p, at in zip(spline.bezier_points, points):
+        p.co, p.handle_left_type, p.handle_right_type = at, 'AUTO', 'AUTO'
+    o = bpy.data.objects.new(name, curve)
+    o.data.materials.append(mat)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def rounded(points, per=10):
+    """Smooth a lathe profile with a Catmull-Rom curve."""
+    pts = [points[0], *points, points[-1]]
+    out = []
+    for a, b, c, d in zip(pts, pts[1:], pts[2:], pts[3:]):
+        for i in range(per):
+            t = i / per
+            out.append(tuple(0.5 * (2 * q + (r - p) * t + (2 * p - 5 * q + 4 * r - s) * t * t + (3 * q - p - 3 * r + s) * t ** 3)
+                             for p, q, r, s in zip(a, b, c, d)))
+    return out + [points[-1]]
+
+
+def trophies():
+    metals = {'silver': ('#d3d6da', 0.16), 'gold': ('#e2ad48', 0.17), 'crown': ('#e8b54a', 0.13)}
+    for name in NAMES or metals:
+        s = reset(640, 800, 220)
+        s.world.node_tree.nodes['Background'].inputs[1].default_value = 0.16
+        metal, *_ = material('metal', srgb(metals[name][0]), rough=metals[name][1], metal=1)
+        satin, *_ = material('satin', srgb(metals[name][0]), rough=0.42, metal=1)
+        stone, *_ = material('stone', srgb('#0b0a0a'), rough=0.16, coat=1)
+
+        # Plinth with a metal band, then the cup
+        lathe('plinth', [(0, 0), (1.18, 0), (1.22, 0.04), (1.22, 0.2), (1.1, 0.26), (1.04, 0.3), (1.0, 0.82), (1.02, 0.88), (0.96, 0.95), (0, 0.95)], stone)
+        lathe('band', [(1.045, 0.42), (1.06, 0.44), (1.035, 0.7), (1.02, 0.72)], satin)
+        foot = [(0.78, 0.95), (0.8, 1.0), (0.74, 1.06), (0.5, 1.12), (0.26, 1.24), (0.15, 1.42), (0.13, 1.62)]
+        knop = [(0.13, 1.62), (0.27, 1.7), (0.31, 1.78), (0.27, 1.86), (0.14, 1.94)]
+        bowl = [(0.14, 1.94), (0.2, 2.0), (0.52, 2.12), (0.84, 2.42), (0.98, 2.86), (1.0, 3.3), (1.04, 3.62), (1.14, 3.8)]
+        lathe('cup', rounded(foot) + rounded(knop) + rounded(bowl) + [(1.17, 3.83), (1.15, 3.86), (1.09, 3.85)]
+              + rounded([(1.06, 3.8), (0.97, 3.6), (0.93, 3.3), (0.9, 2.86), (0.76, 2.46), (0.45, 2.2), (0, 2.14)]), metal, 192)
+        lathe('girdle', [(0.985, 2.98), (1.03, 3.0), (1.035, 3.05), (1.0, 3.08)], satin)
+        for side in (1, -1):
+            tube('handle', [(side * x, 0, z) for x, z in ((1.02, 3.52), (1.36, 3.66), (1.62, 3.36), (1.5, 2.9), (1.14, 2.56), (0.8, 2.42))], 0.062, metal)
+
+        if name == 'crown':  # a lid with a crown on it
+            lathe('lid', rounded([(1.12, 3.84), (1.08, 3.92), (0.86, 4.06), (0.5, 4.18), (0.32, 4.26), (0.3, 4.32)]) + [(0, 4.32)], metal, 192)
+            lathe('circlet', [(0.42, 4.3), (0.47, 4.32), (0.48, 4.44), (0.45, 4.46), (0.42, 4.44)], satin)
+            ruby, *_ = material('ruby', srgb('#a30d22'), rough=0.08, coat=1)
+            for i in range(8):
+                t = 2 * math.pi * (i + 0.5) / 8
+                out = lambda r, z, dt=0: (r * math.cos(t + dt), r * math.sin(t + dt), z)
+                w = 0.34
+                mesh('point', [out(0.46, 4.43, -w), out(0.46, 4.43, w), out(0.58, 4.86), out(0.43, 4.43, -w), out(0.43, 4.43, w), out(0.55, 4.86)],
+                     [(0, 1, 2), (4, 3, 5), (0, 2, 5, 3), (1, 4, 5, 2)], metal, smooth=False)
+                for r, z, size, mat in ((0.575, 4.9, 0.062, metal), (0.475, 4.38, 0.045, ruby)):
+                    bpy.ops.mesh.primitive_uv_sphere_add(radius=size, location=out(r, z), segments=32, ring_count=16)
+                    bpy.ops.object.shade_smooth()
+                    bpy.context.object.data.materials.append(mat)
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=0.33, location=(0, 0, 4.42), segments=48, ring_count=24)
+            bpy.ops.object.shade_smooth()
+            velvet, *_ = material('velvet', srgb('#5d0a18'), rough=0.9, sheen=0.5)
+            bpy.context.object.data.materials.append(velvet)
+
+        # Strip lights either side draw the edges; a dark room does the rest
+        middle = (0, 0, 2.4)
+        area((-4.5, -3.2, 3.6), middle, 2.6, 620, (1, 0.93, 0.82), size_y=6)
+        area((4.8, -2.4, 3.2), middle, 1.2, 330, (1, 0.86, 0.68), size_y=6)
+        area((1.2, -9, 1.2), middle, 5, 170, (1, 0.95, 0.88), size_y=1.6)
+        area((-0.6, -5.5, 7.5), middle, 2.2, 260, (1, 0.96, 0.9))
+        area((0.5, 5, 5.5), middle, 3, 420, (1, 0.82, 0.6))
+        top = 5.05 if name == 'crown' else 3.95
+        camera((0, -13, 4.6), (0, 0, top / 2 - 0.02), ortho=max(top * 1.06, 4.4))
+        render(f'trophy-{name}')
+
+
 TABLES = {'square': 1.4, 'wide': 1.9, 'long': 2.5}
 
 if WHAT == 'table':
@@ -575,5 +653,7 @@ elif WHAT == 'buttons':
     buttons()
 elif WHAT == 'hero':
     hero()
+elif WHAT == 'trophies':
+    trophies()
 elif WHAT == 'floor':
     floor()

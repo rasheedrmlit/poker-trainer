@@ -86,6 +86,11 @@ for f in sorted(os.listdir(RAW)):
         im = load(name)
         save(name, contrast(im[..., :3], 0.55, 1.2), im[..., 3], quality=90)
 
+for name in ('silver', 'gold', 'crown'):
+    if os.path.exists(f'{RAW}/trophy-{name}.png'):
+        im = load(f'trophy-{name}')
+        save(f'trophy-{name}', contrast(im[..., :3], 0.25, 1.05), im[..., 3], quality=88)
+
 for f in sorted(os.listdir(f'{sys.argv[1]}/cards')):
     im = Image.open(f'{sys.argv[1]}/cards/{f}').convert('RGB')
     im.save(f'{OUT}/{f[:-4]}.webp', quality=88, method=6, exact=True)

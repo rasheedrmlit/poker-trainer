@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { io } from 'socket.io-client';
+import { keepSave } from '../campaign/career';
 
 // Remember the seat for this tab, so a refresh or dropped connection returns to
 // it. The token proves the seat is ours; player ids are visible to everyone.
@@ -24,6 +25,7 @@ export function useSocket() {
   const [lastAction, setLastAction] = useState(null);
   const [handComplete, setHandComplete] = useState(null);
   const [error, setError] = useState(null);
+  const [missingTable, setMissingTable] = useState(null);
   const actionTimer = useRef(null);
   const errorTimer = useRef(null);
 
@@ -51,6 +53,9 @@ export function useSocket() {
     socket.on('game-state', (state) => {
       setGameState(state);
     });
+
+    socket.on('campaign-save', keepSave);
+    socket.on('table-gone', ({ tableId }) => setMissingTable({ tableId }));
 
     socket.on('player-acted', (action) => {
       setLastAction(action);
@@ -106,8 +111,8 @@ export function useSocket() {
     };
   }, []);
 
-  const joinTable = useCallback((tid, playerName) => {
-    const seat = savedSeat(tid);
+  const joinTable = useCallback((tid, playerName, seat = savedSeat(tid)) => {
+    setMissingTable(null);
     socketRef.current?.emit('join-table', {
       tableId: tid, playerName, playerId: seat?.playerId, token: seat?.token
     });
@@ -167,6 +172,11 @@ export function useSocket() {
     }
   }, []);
 
+  /** Campaign tables only: 'cash-out', 'add-chips' or 'skip'. */
+  const sendCampaign = useCallback((what, payload) => {
+    socketRef.current?.emit(`campaign-${what}`, payload);
+  }, []);
+
   const addAI = useCallback((aiType) => {
     if (socketRef.current) {
       socketRef.current.emit('add-ai', { aiType });
@@ -176,7 +186,7 @@ export function useSocket() {
   return {
     connected, gameState, playerId,
     coaching, setCoaching, handAnalysis, sessionSummary, leakReport, handHistory,
-    lastAction, handComplete, error,
+    lastAction, handComplete, error, missingTable, sendCampaign,
     joinTable, leaveTable, sendAction, getSuggestion, getHandAnalysis,
     getSessionSummary, getLeakReport, getHandHistory, startNextHand, addAI
   };

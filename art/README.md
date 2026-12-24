@@ -1,12 +1,12 @@
 # Artwork
 
-The table, chips, buttons and home picture are 3D renders; the cards are drawn. The
+The table, chips, buttons, trophies and home picture are 3D renders; the cards are drawn. The
 images the game ships are in `client/src/assets/art`; nothing here runs in
 production. To change them, install Python 3.11 with `bpy==4.5.*` and `pillow`,
 prepare a work directory, then:
 
     node art/cards.cjs <work>                 # the deck, and faces for the home picture (needs Playwright)
-    python art/render.py <work> table         # also: chips, buttons, floor, hero
+    python art/render.py <work> table         # also: chips, buttons, floor, hero, trophies
     python art/finish.py <work>               # tints the table per felt theme, writes WebP
 
 Add `--draft` to a render for a quick half-size preview. `<work>/tmp` must hold
