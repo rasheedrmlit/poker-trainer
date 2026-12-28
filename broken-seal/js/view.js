@@ -145,7 +145,7 @@ export class View {
     if (p.pound > 0.14) this.burst(p.x + (Math.random() - 0.5) * 0.7, p.y + 1.2 + Math.random() * 0.6, 2, { color: [0xffe27a, 0xffffff], speed: 0.4, size: 0.15, life: 0.3, grav: 0, up: 0, star: true });
     if (p.slide && Math.random() < dt * 40) this.burst(p.x + p.slide * 0.34, p.y + 0.2 + Math.random() * 0.4, 1, { color: [0xfff3d6, 0xe8dcc0], speed: 1, size: 0.12, life: 0.4, grav: -1, up: 0.6 });
     for (const e of w.enemies) if (e.mode === 'slide' && !e.dead && Math.random() < dt * 40) this.burst(e.x - e.dir * 0.4, e.y + 0.1, 1, { color: [0xfff3d6, 0xffe27a], speed: 1.4, size: 0.13, life: 0.35, grav: -1, up: 0.8 });
-    if (p.yo && Math.random() < dt * 60) { const q = w.yoyoPos(); this.burst(q.x, q.y, 1, { color: [0xffc040, 0xff7a20], speed: 1, size: 0.12, life: 0.35, grav: 0, up: 0, star: true }); }
+    if (p.yo && p.yo.n !== 2 && Math.random() < dt * 40) { const q = w.yoyoPos(); this.burst(q.x, q.y, 1, { color: [0xfff3c8, 0xffc060], speed: 0.6, size: 0.09, life: 0.22, grav: 0, up: 0 }); }
     w.coins.forEach((c, i) => { const m = this.stars[i]; m.visible = !c.got && near(c.x); m.rotation.y = t * 3 + c.x * 0.4; m.position.y = c.y + Math.sin(t * 3 + c.x) * 0.05; });
     w.pages.forEach((c, i) => { const m = this.pages[i]; m.root.visible = !c.got && near(c.x); if (m.root.visible) m.update(t); });
     w.platforms.forEach((m, i) => { const b = this.movers[i]; b.root.position.set(m.x, m.y, 0); b.root.rotation.z = Math.sin(t * 2 + i) * 0.015; b.update(t); });

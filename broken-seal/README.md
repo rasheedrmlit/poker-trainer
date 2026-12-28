@@ -14,7 +14,7 @@ There is no build step. Any static file server works; opening `index.html` strai
 |---|---|---|
 | Run | Arrows or A / D | Stick or d-pad |
 | Jump (hold for height) | Space, Up, W, Z | A |
-| Throw yo-yo; hold to keep firing a power-up | X, J, K | X or right trigger |
+| Throw yo-yo; hold to keep throwing, or to keep firing a power-up | X, J, K | X or right trigger |
 | Dash | C, L, Shift | B or a shoulder button |
 | Ground pound | Down in mid-air | Down in mid-air |
 | Drop through a book | Down + jump | Down + A |

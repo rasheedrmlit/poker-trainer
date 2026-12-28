@@ -233,7 +233,8 @@ export class World {
     if (p.bumpX >= 0) this.bump(p.bumpX, p.bumpY);
 
     if (this.arena?.active) p.x = Math.max(this.arena.x0 + p.w, Math.min(this.arena.x1 - p.w, p.x));
-    if (inp.attackPressed) p.throwT = 0.14; else p.throwT = Math.max(0, (p.throwT || 0) - dt);
+    if (inp.attackPressed || (inp.attack && !p.power)) p.throwT = 0.14; // held down, it keeps throwing
+    else p.throwT = Math.max(0, (p.throwT || 0) - dt);
 
     if (p.throwT > 0 && !p.yo && p.cool <= 0 && !p.pound && p.dashT <= 0) { // out, out again, then a full circle
       if (p.slide) p.dir = -p.slide; p.throwT = 0; p.combo = p.comboT > 0 ? (p.combo + 1) % 3 : 0;
