@@ -51,6 +51,15 @@ test('prizes and bounties always add up to what was paid in', () => {
   for (const e of events.filter(e => e.kind === 'cash')) assert.ok(e.min >= e.bigBlind * 20 && e.max > e.min, e.id);
 });
 
+test('a new campaign has to earn its way into the second room, and loans can be repaid', () => {
+  const [first, second] = campaign.rooms;
+  assert.equal(campaign.bankroll, 1500);
+  assert.equal(first.opens, 0);
+  assert.ok(second.opens > campaign.bankroll);
+  campaign.rooms.slice(1).forEach((room, i) => assert.ok(room.opens > campaign.rooms[i].opens, room.id));
+  assert.ok(campaign.repayAt >= campaign.loan * 2);
+});
+
 test('every tournament runs to a finish without gaining or losing a chip', () => {
   for (const e of events.filter(e => e.kind === 'tournament')) {
     for (let run = 0; run < 15; run++) {

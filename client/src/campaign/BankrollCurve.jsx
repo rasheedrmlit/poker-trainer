@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { START, findEvent, isOpen, money, rooms, signed } from './career';
+import { findEvent, isOpen, money, rooms, signed, startOf } from './career';
 
 const W = 300, H = 120, LEFT = 4, RIGHT = 8, TOP = 16, BOTTOM = 6;
 
@@ -11,7 +11,7 @@ export default function BankrollCurve({ career }) {
   const [hover, setHover] = useState(null);
   const log = career.log.slice(-60);
   // After more than 60 games the first point is the game before, not the start.
-  const first = career.log.length > 60 ? career.log[career.log.length - 61] : { bankroll: START };
+  const first = career.log.length > 60 ? career.log[career.log.length - 61] : { bankroll: startOf(career) };
   const points = [first, ...log];
   if (points.length < 2) return <p className="py-3 text-sm leading-relaxed text-gray-400">Your first result will start the line. Every game adds a point.</p>;
 
