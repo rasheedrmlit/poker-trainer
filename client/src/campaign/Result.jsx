@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { art } from '../utils/art';
 import RoomPicture from './RoomPicture';
-import { dismissResult, buyInOf, findEvent, money, ordinal, rooms, signed } from './career';
+import { dismissResult, buyInOf, findEvent, money, ordinal, rooms, signed, startOf } from './career';
 
 /** Counts from one amount to another, like chips being paid out. */
 function Counting({ from, to }) {
@@ -74,7 +74,7 @@ export default function Result({ career, busy, failed, onPlay }) {
         <div className={`w-full max-w-lg ${trophy ? '' : 'text-center'}`}>
           <h1 className="font-display text-3xl font-semibold leading-tight text-ivory lg:text-6xl">{title}</h1>
           <p className="mt-1 text-sm leading-relaxed text-gray-300 lg:mt-4 lg:text-lg">{text}</p>
-          {crown && <p className="mt-1 text-sm leading-relaxed text-gold lg:mt-2 lg:text-lg">From {money(500)} in the back room to the biggest title there is. There is nothing left to prove, but the tables are still open.</p>}
+          {crown && <p className="mt-1 text-sm leading-relaxed text-gold lg:mt-2 lg:text-lg">From {money(startOf(career))} in the back room to the biggest title there is. There is nothing left to prove, but the tables are still open.</p>}
 
           <div className="mt-3 border-y border-white/15 py-2 lg:mt-7 lg:py-5">
             <div className="text-sm text-gray-400">Bankroll</div>

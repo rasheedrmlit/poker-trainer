@@ -43,14 +43,16 @@ window.addEventListener('storage', (e) => {
 });
 
 export const getCareer = () => career;
+/** What a career began with; the first ones began with $500 and did not say so. */
+export const startOf = c => c.start ?? 500;
 export function useCareer() {
   return useSyncExternalStore((notify) => { listeners.add(notify); return () => listeners.delete(notify); }, getCareer);
 }
 
-/** Start from nothing but the first $500, replacing any earlier career. */
+/** Start from nothing but the starting bankroll, replacing any earlier career. */
 export function beginCareer() {
   write({
-    v: 1, started: Date.now(), bankroll: START, peak: START, debt: 0, loans: 0, hands: 0,
+    v: 1, started: Date.now(), start: START, bankroll: START, peak: START, debt: 0, loans: 0, hands: 0,
     opened: [rooms[0].id], trophies: {}, log: [], active: null, result: null
   });
 }
@@ -173,7 +175,7 @@ function settle({ payout, invested, hands, place = null, bounties = 0, knockouts
 
   let repaid = 0;
   if (next.debt && next.bankroll >= REPAY_AT) {
-    repaid = Math.min(next.debt, next.bankroll - START);
+    repaid = Math.min(next.debt, next.bankroll - LOAN);
     next.bankroll -= repaid;
     next.debt -= repaid;
   }
