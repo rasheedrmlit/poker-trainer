@@ -173,3 +173,35 @@ export function imp() {
   const zz = (x) => -0.1 - x * 0.3, w = [[0.04, 0.57], [0.14, 0.72], [0.25, 0.79], [0.38, 0.82], [0.5, 0.77], [0.42, 0.7], [0.4, 0.61], [0.31, 0.61], [0.26, 0.52], [0.18, 0.54], [0.05, 0.47]]; m.skin(mir(poly(w, zz, 0.0085)), 0x7a1f38, ['wing'], { h: 0.0125, box: [[-0.56, 0.42, -0.3], [0.56, 0.88, -0.05]] });
   const Z = (x, y, r) => [x, y, zz(x) + 0.006, r]; m.skin(mir(U(0.012, tube([Z(0.05, 0.54, 0.018), Z(0.14, 0.7, 0.015), Z(0.25, 0.79, 0.013), Z(0.5, 0.77, 0.008)]), tube([Z(0.25, 0.78, 0.012), Z(0.4, 0.61, 0.008)]), tube([Z(0.22, 0.77, 0.012), Z(0.26, 0.52, 0.008)]))), D, ['wing', 'chest'], { h: 0.0105, box: [[-0.56, 0.42, -0.3], [0.56, 0.88, -0.05]] }); return m;
 }
+
+// A stout little beast under a ridged, rounded shell. Head and legs tuck in.
+export function shellback() {
+  const L4 = [['FL', 0.2, 0.2], ['FR', -0.2, 0.2], ['BL', 0.2, -0.22], ['BR', -0.2, -0.22]], m = new Model('shellback', [{ n: 'hips', p: [0, 0.3, 0], t: [0, 0.4, 0] }, { n: 'head', p: [0, 0.3, 0.24], t: [0, 0.4, 0.5], par: 'hips' }, { n: 'tail', p: [0, 0.2, -0.34], t: [0, 0.16, -0.55], par: 'hips' }, ...L4.map(([n, x, z]) => ({ n: 'leg' + n, p: [x, 0.2, z], t: [x * 1.15, 0.02, z * 1.1], par: 'hips' }))], [[-0.6, -0.03, -0.7], [0.6, 1.0, 0.8]], 1.95);
+  const S = 0x3f9a8c, D = 0x24606a, B = 0xf0d9a0, G = 0xe08a4a;
+  const dome = ell([0, 0.36, -0.03], [0.4, 0.4, 0.42]);
+  m.skin(both(0.03, dome, above(0.3)), D, ['hips'], { kind: 'gloss', h: 0.0145, box: [[-0.5, 0.25, -0.55], [0.5, 0.85, 0.5]] });
+  // raised plates: one cap, six round it
+  const lift = ell([0, 0.36, -0.03], [0.428, 0.43, 0.448]), core = ell([0, 0.36, -0.03], [0.36, 0.36, 0.38]), pl = (g) => cut(0.01, both(0.045, lift, g), core), BX = [[-0.5, 0.3, -0.55], [0.5, 0.86, 0.5]];
+  m.skin(pl((x, y, z) => Math.hypot(x, z + 0.03) - 0.165), S, ['hips'], { kind: 'gloss', h: 0.0125, box: BX });
+  m.skin(pl((x, y, z) => { const r = Math.hypot(x, z + 0.03), a = Math.atan2(x, z + 0.03) + Math.PI / 6, k = Math.abs(a - Math.round(a / (Math.PI / 3)) * (Math.PI / 3)); return Math.max(0.196 - r, 0.35 - y, (k - Math.PI / 6) * r + 0.017); }), S, ['hips'], { kind: 'gloss', h: 0.0125, box: BX });
+  m.skin(ring([0, 0.3, -0.03], 0.405, 0.05, 0, [1, 1, 1.05]), B, ['hips'], { h: 0.016, box: [[-0.52, 0.2, -0.56], [0.52, 0.4, 0.52]] });
+  m.skin(both(0.02, ell([0, 0.29, -0.03], [0.38, 0.17, 0.4]), below(0.3)), B, ['hips'], { h: 0.018, box: [[-0.45, 0.08, -0.5], [0.45, 0.36, 0.45]] });
+  const head = U(0.07, ell([0, 0.42, 0.53], [0.17, 0.16, 0.16]), ell([0, 0.36, 0.62], [0.12, 0.085, 0.1]), limb([0, 0.3, 0.26], [0, 0.38, 0.46], 0.09, 0.1));
+  m.skin(head, G, ['head'], { kind: 'skin', h: 0.0135, box: [[-0.25, 0.16, 0.12], [0.25, 0.66, 0.78]] }); m.face(head, [0, 0, 0.5], [0.28, 0.56], 1.15, 'head');
+  claws(m, mirror([[[0.08, 0.55, 0.5, 0.03], [0.11, 0.62, 0.45, 0.022], [0.13, 0.68, 0.38, 0.003]]]), B, ['head']);
+  for (const [n, x, z] of L4) { m.skin(U(0.03, limb([x, 0.24, z], [x * 1.12, 0.07, z * 1.08], 0.085, 0.07), ell([x * 1.14, 0.05, z * 1.1 + 0.03], [0.085, 0.052, 0.1])), G, ['leg' + n], { kind: 'skin', h: 0.0145, box: [[x - 0.2, -0.03, z - 0.2], [x + 0.2, 0.36, z + 0.22]] }); claws(m, [-1, 0, 1].map((k) => [[x * 1.14 + k * 0.04, 0.035, z * 1.1 + 0.1, 0.02], [x * 1.14 + k * 0.045, 0.02, z * 1.1 + 0.15, 0.003]]), B, ['leg' + n]); }
+  claws(m, [[[0, 0.24, -0.36, 0.06], [0, 0.17, -0.5, 0.04], [0, 0.17, -0.62, 0.003]]], G, ['tail'], { kind: 'skin', sides: 10, n: 5 }); return m;
+}
+
+// A rooted bud with a temper: petals close into a hard shell and open around a grinning face.
+export function thornbud() {
+  const A = [0, 1, 2, 3, 4].map((i) => (36 + i * 72) * Math.PI / 180), CY = 0.72, m = new Model('thornbud', [{ n: 'hips', p: [0, 0, 0], t: [0, 0.16, 0] }, { n: 'stem', p: [0, 0.1, 0], t: [0, 0.4, 0], par: 'hips' }, { n: 'head', p: [0, 0.44, 0], t: [0, 0.8, 0], par: 'stem' }, ...A.map((a, i) => ({ n: 'pet' + i, p: [Math.sin(a) * 0.13, 0.47, Math.cos(a) * 0.13], t: [Math.sin(a) * 0.28, 0.9, Math.cos(a) * 0.28], par: 'head' }))], [[-0.7, -0.03, -0.7], [0.7, 1.4, 0.7]], 1.5);
+  const G = 0x4f9a3c, P = 0xc23a78, Q = 0xe86aa0, Y = 0xf3d86a;
+  m.skin(tube([[0, 0, 0, 0.1], [0.03, 0.14, -0.01, 0.07], [-0.02, 0.3, 0.0, 0.06], [0, 0.48, 0, 0.09]]), G, ['hips', 'stem', 'head'], { h: 0.0145, box: [[-0.2, -0.03, -0.2], [0.2, 0.6, 0.2]] });
+  for (let i = 0; i < 5; i++) { const a = i * 1.2566 + 0.3, s = Math.sin(a), c = Math.cos(a), l = 0.42 + (i % 2) * 0.1; m.hair([[s * 0.04, 0.03, c * 0.04, 0.05], [s * l * 0.45, 0.17, c * l * 0.45, 0.13], [s * l * 0.85, 0.15, c * l * 0.85, 0.09], [s * l * 1.15, 0.04, c * l * 1.15, 0.004]], i % 2 ? 0x3c8038 : G, ['hips'], { auto: 1, kind: 'cloth', flat: 0.2, sides: 10, n: 6 }); }
+  const head = U(0.05, ell([0, CY, 0], [0.225, 0.235, 0.225]), ell([0, CY - 0.05, 0.05], [0.19, 0.15, 0.2])); m.skin(head, Y, ['head'], { kind: 'skin', h: 0.0135, box: [[-0.3, 0.4, -0.3], [0.3, 1.02, 0.32]] }); m.face(head, [0, 0, 0], [0.55, 0.9], 1.0, 'head');
+  A.forEach((a, i) => { const s = Math.sin(a), c = Math.cos(a), o = [0, 0.017, 0, 0.017, 0.034][i], pet = (x, y, z) => { const q = x * c - z * s, r = x * s + z * c, t = (y - 0.42) / 0.74, w = 0.265 * Math.sqrt(Math.max(0, t + 0.06)) * Math.pow(Math.max(0, 1.02 - t), 0.6) * 1.35; return Math.max(Math.abs(q) - w, -r + 0.0) * 0.6; }, bulb = (g) => (x, y, z) => ell([0, CY + 0.03, 0], [0.3 + g, 0.4 + g, 0.3 + g])(x, y, z);
+    const f = both(0.02, cut(0.01, bulb(0.014 + o), bulb(-0.004 + o)), pet); m.skin(f, i % 2 ? P : Q, ['pet' + i], { h: 0.0145, box: [[-0.42, 0.34, -0.42], [0.42, 1.24, 0.42]] });
+    for (const [y, r, l] of [[0.62, 0.3, 0.11], [0.82, 0.305, 0.12], [0.99, 0.22, 0.13]]) claws(m, [[[s * r, y, c * r, 0.032], [s * (r + l * 0.6), y + 0.04, c * (r + l * 0.6), 0.02], [s * (r + l), y + 0.1, c * (r + l), 0.002]]], 0xfff0c8, ['pet' + i]); });
+  return m;
+}

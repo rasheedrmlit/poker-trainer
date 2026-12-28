@@ -22,7 +22,13 @@ class Builder {
   row(x, y, n) { for (let i = 0; i < n; i++) this.coins.push([x + i + 0.5, y + 0.6]); return this; }
   arc(x, y, n, rise = 2) { for (let i = 0; i < n; i++) this.coins.push([x + i + 0.5, y + 0.6 + Math.sin((i + 0.5) / n * Math.PI) * rise]); return this; }
   page(x, y) { this.pages.push([x + 0.5, y + 0.8]); return this; }
-  foe(type, x, y) { this.enemies.push({ type, x: x + 0.5, y: y ?? this.surface(x) }); return this; }
+  foe(type, x, y, elite) { this.enemies.push({ type, x: x + 0.5, y: y ?? this.surface(x), elite }); return this; }
+  // A golden creature: bigger, tougher, carrying `prize`.
+  chief(type, x, prize, y) { return this.foe(type, x, y, prize); }
+  // Two hanging walls to climb by jumping from one to the other, stars all the way up and a box at the top.
+  shaft(x, y, what = 'heart') { this.fill(x, y, 1, 7, T.STONE).fill(x + 4, y, 1, 7, T.STONE).box(x + 2, y + 9, what); for (let i = 0; i < 4; i++) this.coins.push([x + 2.5, y + 0.6 + i * 2]); return this; }
+  // Stars under a brick floor, for anyone who lands on it hard enough.
+  trove(x, top) { this.fill(x, top - 3, 3, 3, T.AIR).brick(x, top - 1, 3); for (let i = 0; i < 6; i++) this.coins.push([x + 0.5 + i % 3, top - 2.4 + Math.floor(i / 3) * 0.8]); return this; }
   mover(ax, ay, bx, by, period, w = 3, phase = 0) { this.platforms.push({ ax, ay, bx, by, period, w, phase }); return this; }
   spring(x, power) { this.springs.push({ x: x + 0.5, y: this.surface(x), power }); return this; }
   lantern(x) { this.checkpoints.push({ x: x + 0.5, y: this.surface(x) }); return this; }
@@ -49,6 +55,7 @@ function woods() {
   b.ground(131, 146, 4).lantern(132).foe('goblin', 137).foe('slime', 141).brick(137, 7, 5).box(139, 7, 'heart').foe('bat', 143, 9);
   b.ground(150, 154, 5).arc(146, 6, 4).ground(157, 160, 7).row(157, 7, 3).ground(163, 165, 9).page(163, 13).row(163, 9, 2);
   b.ground(168, 234, 4).foe('goblin', 173).foe('goblin', 176).row(170, 4, 8).den(193, 4, 'treant', 'ember');
+  b.foe('shellback', 76).foe('shellback', 100).foe('thornbud', 145).chief('goblin', 187, 'comet').shaft(171, 7).trove(177, 4);
   return b;
 }
 
@@ -66,6 +73,7 @@ function marsh() {
   b.mover(153, 5, 159, 5, 5).arc(152, 6, 8, 1).ground(163, 171, 5).foe('goblin', 166).foe('goblin', 169);
   b.crumb(173, 7, 2).crumb(177, 9, 2).crumb(173, 12, 2).page(173, 12).row(177, 9, 2);
   b.ground(181, 248, 4).foe('slime', 185).foe('wraith', 188, 7).row(184, 4, 7).den(207, 4, 'toad', 'gale');
+  b.foe('thornbud', 71).foe('shellback', 97).chief('slime', 192, 'heart').shaft(189, 7, 'frost');
   return b;
 }
 
@@ -86,6 +94,7 @@ function caves() {
   b.ground(156, 160, 7).ground(163, 166, 9).ground(169, 172, 7).row(163, 9, 3).row(169, 7, 3).foe('bat', 168, 12);
   b.plank(172, 11, 3).page(173, 11);
   b.ground(175, 242, 4).foe('skeleton', 179).foe('skeleton', 183).row(177, 4, 8).den(201, 4, 'spider', 'moon', [[3, 3, 3], [22, 3, 3]]);
+  b.foe('shellback', 53).foe('thornbud', 89).chief('skeleton', 187, 'heart').shaft(181, 7, 'comet').trove(186, 4);
   return b;
 }
 
@@ -102,6 +111,7 @@ function sky() {
   b.wind(150, 155, 13).row(152, 6, 1).row(152, 8, 1).row(152, 10, 1).plank(157, 13, 4).row(157, 13, 3).page(159, 13);
   b.ground(158, 166, 6).foe('bat', 162, 10).mover(169, 7, 175, 9, 5).arc(168, 9, 8, 1);
   b.ground(179, 250, 5).foe('goblin', 185).foe('skeleton', 189).row(182, 5, 8).den(208, 5, 'griffin', 'storm', [[6, 4, 3], [19, 4, 3]]);
+  b.foe('shellback', 114).foe('thornbud', 147).chief('goblin', 194, 'moon').shaft(189, 8);
   return b;
 }
 
@@ -117,6 +127,7 @@ function canyon() {
   b.ground(135, 196, 4).lantern(138).box(141, 7, 'heart').box(142, 7, 'storm').row(143, 4, 3);
   b.arena = { x0: 148, x1: 176, mid: 162, floor: 4, boss: 'warlord' };
   b.plank(154, 8, 3).plank(167, 8, 3).exit(162);
+  b.foe('shellback', 103).foe('thornbud', 64).foe('shellback', 30).chief('imp', 119, 'heart').trove(143, 4);
   return b;
 }
 
@@ -133,6 +144,7 @@ function snow() {
   b.ground(154, 157, 6).crumb(160, 7, 3).crumb(165, 7, 3).row(160, 7, 3).row(165, 7, 3).foe('bat', 163, 12);
   b.mover(170, 7, 176, 7, 5).arc(169, 8, 8, 1);
   b.ground(181, 258, 4).slick(184, 197).foe('skeleton', 188).foe('goblin', 192).foe('imp', 197).row(185, 4, 8).den(217, 4, 'yeti', 'ember');
+  b.foe('shellback', 62).foe('thornbud', 110).chief('goblin', 202, 'storm').shaft(198, 7);
   return b;
 }
 
@@ -150,6 +162,7 @@ function ruins() {
   b.ground(142, 160, 5).lantern(143).foe('skeleton', 150).foe('orc', 156).box(147, 8, 'moon').box(148, 8);
   b.mover(163, 6, 170, 8, 5).arc(162, 8, 9, 1).crumb(174, 8, 2).crumb(178, 6, 2).row(174, 8, 2).row(178, 6, 2);
   b.ground(182, 254, 4).foe('skeleton', 188).foe('imp', 194).row(184, 4, 8).den(213, 4, 'golem', 'comet');
+  b.foe('shellback', 110).foe('thornbud', 60).chief('skeleton', 198, 'heart').shaft(195, 7, 'ember');
   return b;
 }
 
@@ -166,6 +179,7 @@ function crypt() {
   b.crumb(133, 7, 2).ground(137, 200, 4).lantern(141).box(144, 7, 'heart').box(145, 7, 'moon').row(146, 4, 3);
   b.arena = { x0: 151, x1: 177, mid: 164, floor: 4, boss: 'king' };
   b.plank(156, 8, 3).plank(169, 8, 3).exit(164);
+  b.foe('thornbud', 100).foe('shellback', 116).chief('wraith', 140, 'storm', 6);
   return b;
 }
 
@@ -181,6 +195,7 @@ function forge() {
   b.mover(130, 6, 130, 11, 4).mover(135, 11, 141, 11, 4.5).row(129, 11, 2).arc(134, 12, 8, 1).foe('bat', 138, 15);
   b.ground(145, 161, 8).foe('imp', 152).foe('goblin', 157).jet(148, 8, 3).jet(154, 8, 3, 1.5).ground(164, 167, 6).row(164, 6, 3);
   b.ground(170, 254, 4).lantern(171).foe('goblin', 177).foe('imp', 184).jet(180, 4, 3).jet(187, 4, 3, 1).foe('orc', 193).box(175, 7, 'heart').row(196, 4, 4).den(213, 4, 'wyrm', 'frost');
+  b.foe('shellback', 173).foe('thornbud', 126).chief('imp', 198, 'gale').shaft(196, 7);
   return b.lava();
 }
 
@@ -201,6 +216,7 @@ function keep() {
   b.arena = { x0: 159, x1: 181, mid: 170, floor: 4, boss: 'dragon' };
   b.plank(165, 7, 3).plank(172, 7, 3);
   b.exit(170);
+  b.foe('shellback', 102).foe('thornbud', 145).chief('orc', 118, 'storm').trove(155, 4);
   return b;
 }
 

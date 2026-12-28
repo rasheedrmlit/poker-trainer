@@ -113,12 +113,14 @@ export class Ribbon {
     for (let i = 0; i < n; i++) for (let k = 0; k < this.S; k++) { const a = i * this.S + k, b = i * this.S + (k + 1) % this.S; idx.push(a, a + this.S, b, b, a + this.S, b + this.S); } g.setIndex(idx);
     this.root = new THREE.Group(); this.mat = toon({ side: THREE.DoubleSide }); this.line = toon({ ink: 0.011 }); for (const m of [this.mat, this.line]) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; this.root.add(o); } this.root.children[0].castShadow = true; this.fresh = true;
   }
-  update(anchor, wind, dt, t, side = new THREE.Vector3(0, 0.35, 1), ph = 0) {
+  update(anchor, wind, dt, t, side = new THREE.Vector3(0, 0.35, 1), ph = 0, back = 0) {
     const { p, q, n, seg, S } = this, d = Math.min(dt, 1 / 30), v = this.v ||= new THREE.Vector3(), T = this.T ||= new THREE.Vector3(), N = this.N ||= new THREE.Vector3(), W = this.W ||= new THREE.Vector3();
     if (this.fresh || p[0].distanceTo(anchor) > 2) { p.forEach((a, i) => { a.copy(anchor).addScaledVector(wind, 0.004 * i); a.y -= i * seg * 0.6; q[i].copy(a); }); this.fresh = false; }
-    p[0].copy(anchor); const drag = Math.exp(-d * 3.5);
+    p[0].copy(anchor); const drag = Math.exp(-d * (back ? 7 : 3.5));
     for (let i = 1; i <= n; i++) { const k = i / n; v.subVectors(p[i], q[i]).multiplyScalar(drag); q[i].copy(p[i]); p[i].add(v); p[i].x += (wind.x + Math.sin(t * 3 + i * 0.5 + ph) * 1.2) * d * d; p[i].y += (wind.y - 5 + Math.sin(t * 9 - i * 0.85 + ph) * (3 + Math.abs(wind.x) * 0.4) * k) * d * d; p[i].z += (wind.z + Math.cos(t * 6 - i * 0.7 + ph) * 3 * k) * d * d; }
     for (let r = 0; r < 5; r++) for (let i = 1; i <= n; i++) { v.subVectors(p[i], p[i - 1]); const l = v.length() || 1, e = (l - seg) / l; if (i === 1) p[i].addScaledVector(v, -e); else { p[i].addScaledVector(v, -e * 0.5); p[i - 1].addScaledVector(v, e * 0.5); } } p[0].copy(anchor);
+    // cloth tied at the neck stays behind the wearer and never climbs over the head
+    if (back) for (let i = 1; i <= n; i++) { const x = (p[i].x - anchor.x) * back, k = i / n; if (x > -0.05 * k) p[i].x += (anchor.x - 0.05 * k * Math.sign(back) - p[i].x) * 0.5; const lim = anchor.y + 0.1 + k * 0.12 + Math.max(0, -x) * 0.35; if (p[i].y > lim) { p[i].y += (lim - p[i].y) * 0.35; q[i].y = p[i].y; } }
     const P = this.g.attributes.position.array, M = this.g.attributes.normal.array;
     for (let i = 0; i <= n; i++) { T.subVectors(p[Math.min(n, i + 1)], p[Math.max(0, i - 1)]).normalize(); W.copy(side); W.y += Math.sin(t * 4 - i * 0.6 + ph) * 0.35; W.addScaledVector(T, -W.dot(T)).normalize(); N.crossVectors(T, W); const k = i / n, w = this.w * (0.55 + Math.min(1, k * 4) * 0.45) * (1 - (1 - this.taper) * k), h = this.th; for (let s = 0; s < S; s++) { const a = s / S * 6.2832, c = Math.cos(a), b = Math.sin(a), o = (i * S + s) * 3; for (const [ax, j] of [['x', 0], ['y', 1], ['z', 2]]) { P[o + j] = p[i][ax] + W[ax] * c * w + N[ax] * b * h; M[o + j] = N[ax] * b + W[ax] * c * 0.25; } const l = Math.hypot(M[o], M[o + 1], M[o + 2]); M[o] /= l; M[o + 1] /= l; M[o + 2] /= l; } }
     this.g.attributes.position.needsUpdate = this.g.attributes.normal.needsUpdate = true;

@@ -1,17 +1,21 @@
 // Game rules only: no rendering, no DOM. Runs in the browser and in Node tests.
 // Units are tiles, y points up. Bodies have x = centre, y = feet, w = half width.
 
+import { think } from './brains.js';
+
 export const T = { AIR: 0, GROUND: 1, STONE: 2, BRICK: 3, MYSTERY: 4, USED: 5, PLANK: 6, SPIKE: 7, LAVA: 8, CRUMBLE: 9 };
 export const STEP = 1 / 120;
 export const YOYO_TIME = 0.42;
 const YOYO_REACH = 3.4;
-const isSolid = (t) => t >= T.GROUND && t <= T.USED;
-const isShelf = (t) => t === T.PLANK || t === T.CRUMBLE; // stand on it, jump up through it
+export const isSolid = (t) => t >= T.GROUND && t <= T.USED;
+export const isShelf = (t) => t === T.PLANK || t === T.CRUMBLE; // stand on it, jump up through it
 const CRUMBLE_HOLD = 0.5, CRUMBLE_BACK = 3.2;
 
 const RUN = 8, ACCEL = 46, AIR_ACCEL = 34, FRICTION = 52;
 const JUMP = 18.5, G_UP = 38, G_CUT = 95, G_DOWN = 55, MAX_FALL = 21;
 const COYOTE = 0.1, BUFFER = 0.13;
+const DASH = 18, DASH_TIME = 0.16, DASH_COOL = 0.45, SLIDE = 3.4, WALL_X = 8.6, WALL_Y = 17.5, POUND = 27, COMBO_GAP = 0.38, CHAIN = 2.4;
+export const SPIN = 2; // which throw of a combo is the full circle
 
 export const ENEMY = {
   slime: { w: 0.45, h: 0.75, hp: 1, speed: 2.4 },
@@ -21,6 +25,8 @@ export const ENEMY = {
   orc: { w: 0.6, h: 1.8, hp: 2, speed: 1.4 },
   wraith: { w: 0.4, h: 1.2, hp: 1, speed: 1.9, flies: true },
   imp: { w: 0.36, h: 1.0, hp: 1, speed: 1.6 },
+  shellback: { w: 0.5, h: 0.85, hp: 1, speed: 1.5 },
+  thornbud: { w: 0.5, h: 1.2, hp: 2, speed: 0 },
   // One guardian per chapter. A stomp or the yo-yo takes 2, a shot takes 1.
   treant: { w: 1.0, h: 3.2, hp: 12, boss: true, name: 'Old Gnarlroot' },
   toad: { w: 1.35, h: 2.1, hp: 12, boss: true, name: 'Bogbelly the Toad' },
@@ -51,7 +57,7 @@ export class World {
     this.contents = { ...level.contents };
     this.coins = level.coins.map((c, id) => ({ id, x: c[0], y: c[1], got: false }));
     this.pages = level.pages.map((c, id) => ({ id, x: c[0], y: c[1], got: false }));
-    this.enemies = level.enemies.map((e, i) => this.makeEnemy(e.type, e.x, e.y, i));
+    this.enemies = level.enemies.map((e, i) => this.makeEnemy(e.type, e.x, e.y, i, e.elite));
     this.nextId = 1000;
     this.platforms = level.platforms.map((p) => ({ ...p, x: p.ax, y: p.ay, dx: 0, dy: 0 }));
     this.springs = level.springs.map((s) => ({ ...s, t: 9 }));
@@ -62,19 +68,21 @@ export class World {
     this.items = []; this.shots = []; this.hazards = []; this.events = [];
     this.spawn = { ...level.spawn };
     this.time = 0; this.seed = 7; this.state = 'play'; this.stateT = 0;
-    this.lives = carry.lives ?? 3; this.coinCount = 0; this.pageCount = 0; this.kills = 0;
+    this.lives = carry.lives ?? 3; this.coinCount = 0; this.pageCount = 0; this.kills = 0; this.chain = 0; this.chainT = 0; this.bestChain = 0;
     this.p = this.makePlayer();
     this.p.power = carry.power || null;
   }
 
   makePlayer() {
     return { x: this.spawn.x, y: this.spawn.y, w: 0.32, h: 1.55, vx: 0, vy: 0, dir: 1, ground: false,
-      coyote: 0, buffer: 0, jumping: false, hearts: 3, inv: 0, power: null, gun: 0, shotT: 0, web: 0, yo: null, cool: 0, ride: -1, drop: 0, hurtT: 0 };
+      coyote: 0, buffer: 0, jumping: false, hearts: 3, inv: 0, power: null, gun: 0, shotT: 0, web: 0, yo: null, cool: 0, ride: -1, drop: 0, hurtT: 0,
+      dashT: 0, dashC: 0, air: 1, slide: 0, wallT: 0, wallS: 0, lastWall: 0, lock: 0, pound: 0, combo: 0, comboT: 0, hold: false, want: 0 };
   }
 
-  makeEnemy(type, x, y, id) {
+  // An elite is bigger, tougher and carries something worth having.
+  makeEnemy(type, x, y, id, elite = null, k = elite ? 1.25 : 1) {
     const d = ENEMY[type];
-    return { id, type, x, y, homeX: x, homeY: y, w: d.w, h: d.h, hp: d.hp, vx: 0, vy: 0, dir: -1,
+    return { id, type, x, y, homeX: x, homeY: y, w: d.w * k, h: d.h * k, k, elite, hp: d.hp + (elite ? 1 : 0), vx: 0, vy: 0, dir: -1,
       ground: false, wall: 0, t: (id * 0.37) % 1, mode: 'walk', modeT: 0, inv: 0, dead: false, deadT: 0 };
   }
 
@@ -122,7 +130,7 @@ export class World {
   }
 
   step(input, dt = STEP) {
-    this.time += dt; this.stateT += dt;
+    this.time += dt; this.stateT += dt; if (this.chain && (this.chainT -= dt) <= 0) this.chain = 0;
     this.movePlatforms(dt);
     if (this.state === 'play') this.stepPlayer(input, dt);
     else if (this.state === 'dying') {
@@ -164,35 +172,48 @@ export class World {
     const p = this.p;
     p.inv = Math.max(0, p.inv - dt); p.cool = Math.max(0, p.cool - dt); p.gun = Math.max(0, p.gun - dt); p.shotT = Math.max(0, p.shotT - dt); p.web = Math.max(0, p.web - dt);
     p.drop = Math.max(0, p.drop - dt); p.hurtT = Math.max(0, p.hurtT - dt);
-    p.coyote -= dt; p.buffer -= dt;
+    p.coyote -= dt; p.buffer -= dt; p.dashC = Math.max(0, p.dashC - dt); p.wallT -= dt; p.lock = Math.max(0, p.lock - dt); p.comboT -= dt; p.hold = !!inp.jump;
+    if (p.hurtT > 0) p.dashT = p.pound = 0;
 
     const slick = p.ground && p.ride < 0 && this.ice.some(([a, b]) => p.x > a && p.x < b);
-    const want = p.hurtT > 0 ? 0 : (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-    if (want) {
+    const want = p.want = p.hurtT > 0 || p.lock > 0 || p.pound ? 0 : (inp.right ? 1 : 0) - (inp.left ? 1 : 0), top = p.web > 0 ? 3.4 : RUN;
+    if (inp.dashPressed && p.dashC <= 0 && p.hurtT <= 0 && p.web <= 0 && (p.ground || p.coyote > 0 || p.air > 0)) {
+      if (p.slide) p.dir = -p.slide; else if (want) p.dir = want;
+      if (!p.ground) p.air--; p.dashT = DASH_TIME; p.dashC = DASH_COOL; p.pound = 0; p.slide = 0; p.jumping = false; p.lock = 0; this.emit('dash', p.x, p.y + 0.7, { dir: p.dir });
+    }
+    if (p.dashT > 0) { p.dashT -= dt; p.vx = p.dir * DASH; if (p.dashT <= 0) p.vx = p.dir * RUN * 1.15; }
+    else if (want) {
       if (!p.yo) p.dir = want;
-      const turning = want * p.vx < 0 ? 1.7 : 1;
-      p.vx += want * (slick ? 17 : p.ground ? ACCEL : AIR_ACCEL) * turning * dt;
-      const top = p.web > 0 ? 3.4 : RUN; p.vx = Math.max(-top, Math.min(top, p.vx));
+      const turning = want * p.vx < 0 ? 1.7 : 1, over = Math.abs(p.vx) > top && want * p.vx > 0;
+      if (over) p.vx = Math.sign(p.vx) * Math.max(top, Math.abs(p.vx) - (p.web > 0 ? 200 : 26) * dt); else p.vx = Math.max(-top, Math.min(top, p.vx + want * (slick ? 17 : p.ground ? ACCEL : AIR_ACCEL) * turning * dt));
     } else {
-      const f = (slick ? 5 : p.ground ? FRICTION : 14) * dt;
+      const f = (slick ? 5 : p.ground ? FRICTION : p.lock > 0 ? 0 : 14) * dt;
       p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f;
     }
 
     if (inp.jumpPressed) p.buffer = BUFFER;
     if (p.buffer > 0 && p.coyote > 0) {
       if (inp.down && p.onPlank) { p.drop = 0.2; p.ground = false; }
-      else { p.vy = JUMP; p.jumping = true; this.emit('jump', p.x, p.y); }
+      else { p.vy = JUMP; p.jumping = true; if (p.dashT > 0) { p.dashT = 0; p.vx = p.dir * 13; } this.emit('jump', p.x, p.y); } // a jump out of a dash carries its speed
       p.buffer = 0; p.coyote = 0; p.ride = -1;
+    } else if (p.buffer > 0 && p.wallT > 0 && !p.ground && !p.pound) { // kick off a wall; the same wall twice gives much less
+      const s = p.wallS, again = p.lastWall === s; p.vy = again ? 11 : WALL_Y; p.vx = -s * WALL_X; p.dir = -s; p.jumping = true; p.lock = 0.13; p.lastWall = s; p.wallT = 0; p.buffer = 0; p.slide = 0; p.dashT = 0; p.air = 1; this.emit('walljump', p.x + s * p.w, p.y + 0.3, { dir: -s });
     }
+    // Down in mid-air: a beat of hang, then straight down.
+    if (inp.downPressed && !p.ground && p.coyote <= 0 && p.drop <= 0 && !p.pound && p.hurtT <= 0) { p.pound = 0.001; p.dashT = 0; p.slide = 0; p.jumping = false; p.vx = 0; this.emit('pound', p.x, p.y + 0.6); }
     if (p.vy > 0 && p.jumping && !inp.jump) p.vy -= (G_CUT - G_UP) * dt;
-    p.vy = Math.max(-MAX_FALL, p.vy - (p.vy > 0 ? G_UP : G_DOWN) * dt);
-    for (const w of this.winds) if (p.x > w.x0 && p.x < w.x1 && p.y > w.y0 && p.y < w.y1 && p.vy < w.up) { p.vy = Math.min(w.up, p.vy + 105 * dt); p.jumping = false; p.wind = 0.15; }
+    const apex = p.hold && !p.ground && Math.abs(p.vy) < 1.8 ? 0.55 : 1; // floats a touch at the top of a held jump
+    p.vy = Math.max(-MAX_FALL, p.vy - (p.vy > 0 ? G_UP : G_DOWN) * apex * dt);
+    if (p.pound) { p.pound += dt; p.vx = 0; p.vy = p.pound < 0.14 ? 1.2 : -POUND; } else if (p.dashT > 0) p.vy = 0;
+    if (p.slide) p.vy = Math.max(p.vy, -SLIDE);
+    for (const w of this.winds) if (p.x > w.x0 && p.x < w.x1 && p.y > w.y0 && p.y < w.y1 && p.vy < w.up) { p.vy = Math.min(w.up, p.vy + 105 * dt); p.jumping = false; p.wind = 0.15; p.pound = 0; p.air = 1; p.lastWall = 0; }
     p.wind = Math.max(0, (p.wind || 0) - dt);
     if (p.vy <= 0) p.jumping = false;
 
     if (p.ride >= 0) { const m = this.platforms[p.ride]; p.x += m.dx; }
+    if (p.vy > 0) this.corner(p, dt);
     const prevY = p.y, was = p.ground, fall = p.vy;
-    this.move(p, dt);
+    this.move(p, dt); if (p.wall) p.dashT = 0;
     const last = p.ride; p.ride = -1;
     if (p.vy <= 0 && !p.ground && p.drop <= 0) this.platforms.forEach((m, i) => {
       const top = m.y, tol = last === i ? 0.3 : 0.06;
@@ -200,7 +221,11 @@ export class World {
         p.y = top; p.vy = 0; p.ground = true; p.ride = i;
       }
     });
-    if (p.ground) { p.coyote = COYOTE; if (!was && fall < -8) this.emit('land', p.x, p.y); }
+    if (p.pound && p.ground) this.quake(p);
+    if (p.ground) { p.coyote = COYOTE; p.air = 1; p.lastWall = 0; if (!was && fall < -8 && fall > -POUND + 1) this.emit('land', p.x, p.y); }
+    // Pressing into a wall while falling slows the slide.
+    const s = p.wall, face = (y) => { const tx = Math.floor(p.x + s * (p.w + 0.1)); return tx >= 0 && tx < this.w && isSolid(this.tile(tx, Math.floor(y))); };
+    p.slide = 0; if (s && !p.ground && !p.pound && want === s && face(p.y + 0.3) && face(p.y + 1.1)) { p.wallT = 0.12; p.wallS = s; if (p.vy < 0) p.slide = s; }
     if (p.ground && p.onPlank) for (let tx = Math.floor(p.x - p.w + 0.03); tx <= Math.floor(p.x + p.w - 0.03); tx++) {
       const ty = Math.round(p.y) - 1, k = tx + ',' + ty;
       if (this.tile(tx, ty) === T.CRUMBLE && !this.crumbs[k]) { this.crumbs[k] = { t: 0, x: tx, y: ty, gone: false }; this.emit('crack', tx + 0.5, ty + 1, { tx, ty }); }
@@ -208,10 +233,12 @@ export class World {
     if (p.bumpX >= 0) this.bump(p.bumpX, p.bumpY);
 
     if (this.arena?.active) p.x = Math.max(this.arena.x0 + p.w, Math.min(this.arena.x1 - p.w, p.x));
+    if (inp.attackPressed) p.throwT = 0.14; else p.throwT = Math.max(0, (p.throwT || 0) - dt);
 
-    if (inp.attackPressed && !p.yo && p.cool <= 0) {
-      p.yo = { t: 0, dir: p.dir, hit: [] };
-      this.emit('throw', p.x, p.y);
+    if (p.throwT > 0 && !p.yo && p.cool <= 0 && !p.pound && p.dashT <= 0) { // out, out again, then a full circle
+      if (p.slide) p.dir = -p.slide; p.throwT = 0; p.combo = p.comboT > 0 ? (p.combo + 1) % 3 : 0;
+      p.yo = { t: 0, dir: p.dir, hit: [], n: p.combo, len: p.combo === 1 ? 0.34 : YOYO_TIME };
+      this.emit(p.combo === SPIN ? 'spin' : 'throw', p.x, p.y + 0.8);
     }
     if (p.power && (inp.attackPressed || inp.attack) && p.gun <= 0 && p.hurtT <= 0) this.shoot(p);
     if (p.yo) this.stepYoyo(p, dt);
@@ -225,14 +252,22 @@ export class World {
   }
 
   yoyoPos() {
-    const { p } = this;
-    return { x: p.x + p.yo.dir * (0.4 + Math.sin(Math.PI * p.yo.t / YOYO_TIME) * YOYO_REACH), y: p.y + 0.85 };
+    const { p } = this, k = p.yo.t / p.yo.len;
+    if (p.yo.n === SPIN) { const a = k * Math.PI * 2.4, r = 2.15 * Math.min(1, k * 6, (1 - k) * 5); return { x: p.x + p.yo.dir * Math.cos(a) * r, y: p.y + 0.85 + Math.sin(a) * r }; }
+    return { x: p.x + p.yo.dir * (0.4 + Math.sin(Math.PI * k) * YOYO_REACH), y: p.y + 0.85 };
   }
 
   stepYoyo(p, dt) {
     p.yo.t += dt;
-    if (p.yo.t >= YOYO_TIME) { p.yo = null; p.cool = 0.08; return; }
-    const q = this.yoyoPos(), x0 = Math.min(p.x, q.x - 0.3), x1 = Math.max(p.x, q.x + 0.3);
+    if (p.yo.t >= p.yo.len) { p.cool = p.yo.n === SPIN ? 0.16 : 0.05; p.comboT = p.yo.n === SPIN ? 0 : COMBO_GAP; p.yo = null; return; }
+    const q = this.yoyoPos();
+    if (p.yo.n === SPIN) {
+      const R = 2.4, cy = p.y + 0.85, on = (x, y, w, h) => Math.hypot(Math.max(0, Math.abs(x - p.x) - w), Math.max(0, Math.abs(y - cy) - h)) < R;
+      for (const e of this.enemies) if (!e.dead && !p.yo.hit.includes(e.id) && on(e.x, e.y + e.h / 2, e.w, e.h / 2)) { p.yo.hit.push(e.id); this.hitEnemy(e, 'spin', Math.sign(e.x - p.x) || 1); }
+      for (const s of this.shots) if (s.soft && on(s.x, s.y, 0, 0)) { s.life = 0; this.emit('puff', s.x, s.y); }
+      const bx = Math.floor(q.x), by = Math.floor(q.y); if (this.tile(bx, by) === T.BRICK) this.breakBrick(bx, by); return;
+    }
+    const x0 = Math.min(p.x, q.x - 0.3), x1 = Math.max(p.x, q.x + 0.3);
     for (const e of this.enemies) {
       if (e.dead || p.yo.hit.includes(e.id)) continue;
       if (e.x + e.w > x0 && e.x - e.w < x1 && e.y < q.y + 0.4 && e.y + e.h > q.y - 0.4) {
@@ -245,6 +280,24 @@ export class World {
     const tx = Math.floor(q.x + p.yo.dir * 0.2), ty = Math.floor(q.y);
     if (this.tile(tx, ty) === T.BRICK) this.breakBrick(tx, ty);
   }
+
+  // A head that only just clips a corner slips past it.
+  corner(p, dt) {
+    const ty = Math.floor(p.y + p.h + p.vy * dt), hit = (x) => isSolid(this.tile(Math.floor(x), ty)), l = p.x - p.w + 0.03, r = p.x + p.w - 0.03; if (hit(l) === hit(r)) return;
+    const by = hit(l) ? Math.floor(l) + 1 - l : Math.floor(r) - r; if (Math.abs(by) < 0.26 && !isSolid(this.tile(Math.floor(p.x + by + Math.sign(by) * p.w), Math.floor(p.y + 0.5)))) p.x += by + Math.sign(by) * 0.01;
+  }
+
+  // Landing a ground pound: breaks what is underfoot and knocks the wind out of everything near.
+  quake(p) {
+    const ty = Math.round(p.y) - 1; let through = false;
+    for (let tx = Math.floor(p.x - p.w + 0.03); tx <= Math.floor(p.x + p.w - 0.03); tx++) { const t = this.tile(tx, ty); if (t === T.BRICK) { this.breakBrick(tx, ty); through = true; } else if (t === T.CRUMBLE) { const c = this.crumbs[tx + ',' + ty]; if (c && !c.gone) c.t = 9; } }
+    this.emit('quake', p.x, p.y); if (through) { p.ground = false; p.vy = -10; } p.pound = through ? 0.1 : 0; p.lock = through ? 0 : 0.1;
+    for (const e of this.enemies) if (!e.dead && !ENEMY[e.type].boss && e.ground && !(e.frozen > 0) && Math.abs(e.x - p.x) < 2.6 && Math.abs(e.y - p.y) < 1) {
+      if (e.type === 'shellback') { if (e.mode === 'walk') this.shell(e); } else if (e.type === 'skeleton') { if (e.mode !== 'bones') this.hitEnemy(e, 'stomp', 1); } else if (e.type !== 'thornbud') { e.mode = 'stun'; e.modeT = 0; e.vy = 6; e.vx = Math.sign(e.x - p.x) * 3; }
+    }
+  }
+  shell(e) { e.mode = 'shell'; e.modeT = 0; e.vx = 0; e.h = 0.62 * e.k; this.emit('knock', e.x, e.y + 0.4); }
+  kick(e, dir) { e.mode = 'slide'; e.modeT = 0; e.dir = dir; e.grace = 0.35; this.emit('kick', e.x, e.y + 0.3); }
 
   bump(x, y) {
     const t = this.tile(x, y);
@@ -269,8 +322,8 @@ export class World {
 
   hurt(fromX) {
     const p = this.p;
-    if (p.inv > 0 || this.state !== 'play') return;
-    p.inv = 1.6; p.hurtT = 0.22; p.vx = (p.x < fromX ? -1 : 1) * 6; p.vy = 9; p.jumping = false; p.ride = -1;
+    if (p.inv > 0 || p.dashT > 0 || this.state !== 'play') return;
+    p.inv = 1.6; p.hurtT = 0.22; p.vx = (p.x < fromX ? -1 : 1) * 6; p.vy = 9; p.jumping = false; p.ride = -1; p.pound = 0; p.slide = 0; this.chain = 0;
     this.emit('hurt', p.x, p.y + 0.8);
     if (p.power) { this.emit('lost', p.x, p.y + 1, { kind: p.power }); p.power = null; return; }
     if (--p.hearts <= 0) this.die();
@@ -299,17 +352,27 @@ export class World {
   hitEnemy(e, how, dir) {
     if (e.dead || e.inv > 0) return;
     if (ENEMY[e.type].boss) return this.hitBoss(e, how, dir);
+    e.pause = 0; e.seen = true;
     if (e.type === 'wraith' && e.mode === 'faded') return;
     if (e.frozen > 0) return this.shatter(e, dir);
+    if (e.type === 'thornbud' && e.mode !== 'open' && how !== 'storm' && how !== 'spin' && how !== 'frost') { e.inv = 0.15; this.emit('clang', e.x - dir * 0.5, e.y + 0.7); return; }
+    if (e.type === 'shellback' && how !== 'storm' && how !== 'frost') { e.inv = 0.12; if (e.mode === 'shell' || e.mode === 'stun') return this.kick(e, dir); this.shell(e); if (how !== 'stomp' && how !== 'pound') this.kick(e, dir); return; }
     if (how === 'frost') { e.frozen = 4; e.inv = 0.12; this.emit('freeze', e.x, e.y + e.h / 2); return; }
     if (e.type === 'skeleton' && how === 'stomp') {
-      e.mode = 'bones'; e.modeT = 0; e.vx = 0; e.h = 0.4; this.emit('bones', e.x, e.y + 0.4); return;
+      e.mode = 'bones'; e.modeT = 0; e.vx = 0; e.h = 0.4; this.streak(e); this.emit('bones', e.x, e.y + 0.4); return;
     }
-    if (e.type === 'orc' && how !== 'stomp' && how !== 'storm' && e.mode !== 'stun' && dir === -e.dir) {
+    if (e.type === 'orc' && how !== 'stomp' && how !== 'storm' && how !== 'spin' && how !== 'pound' && e.mode !== 'stun' && dir === -e.dir) {
       this.emit('clang', e.x + e.dir * 0.6, e.y + 0.9); e.x += dir * 0.1; return;
     }
-    if ((e.hp -= how === 'storm' ? 2 : 1) <= 0) this.killEnemy(e, dir);
+    if ((e.hp -= how === 'storm' || how === 'pound' ? 2 : 1) <= 0) this.killEnemy(e, dir);
     else { e.mode = 'stun'; e.modeT = 0; e.inv = 0.25; this.emit('hit', e.x, e.y + 1); }
+  }
+
+  // Beating creatures in quick succession pays in stars, and every fifth in a row brings a heart.
+  streak(e) {
+    this.chain++; this.chainT = CHAIN; this.bestChain = Math.max(this.bestChain, this.chain); if (this.chain < 2) return;
+    this.emit('chain', e.x, e.y + e.h + 0.4, { n: this.chain }); for (let i = 0; i < Math.min(5, this.chain - 1); i++) this.addCoin(e.x, e.y + 1);
+    if (this.chain % 5 === 0 && this.p.hearts < 3) { this.p.hearts++; this.emit('power', this.p.x, this.p.y + 0.4, { kind: 'heart' }); }
   }
 
   // Breaking a frozen creature freezes whatever stands beside it.
@@ -321,7 +384,7 @@ export class World {
   // True when a guardian shrugs the blow off.
   guards(e, how, dir) {
     if (e.type === 'yeti') return e.mode === 'roll';
-    if (how === 'stomp' || how === 'storm') return false;
+    if (how === 'stomp' || how === 'storm' || how === 'pound') return false;
     if (e.type === 'warlord') return e.mode !== 'stun' && dir === -e.dir;
     return e.type === 'golem' && !e.open;
   }
@@ -330,7 +393,7 @@ export class World {
     if (e.mode === 'enter' || e.mode === 'under') return;
     const max = ENEMY[e.type].hp, shot = how in WEAPON, was = e.hp, a = this.arena;
     if (this.guards(e, how, dir)) { e.inv = 0.12; this.emit('clang', e.x - dir * e.w, e.y + e.h * 0.5); return; }
-    e.hp = Math.max(0, e.hp - (shot ? 1 : 2)); e.inv = shot ? 0.45 : 0.95; e.hitT = 0.16; if (how === 'frost') e.chill = 1.3;
+    e.hp = Math.max(0, e.hp - (shot ? 1 : how === 'pound' ? 3 : 2)); e.inv = shot ? 0.45 : 0.95; e.hitT = 0.16; if (how === 'frost') e.chill = 1.3;
     this.emit('bosshit', e.x, e.y + e.h * 0.65, { light: shot });
     if (e.hp <= 0) return this.killEnemy(e, dir);
     if (was > max / 2 && e.hp <= max / 2) {
@@ -349,7 +412,9 @@ export class World {
   }
 
   killEnemy(e, dir) {
-    e.dead = true; e.deadT = 0; e.vy = 9; e.vx = dir * 4; this.kills++;
+    e.dead = true; e.deadT = 0; e.vy = 9; e.vx = dir * 4; this.kills++; this.streak(e);
+    if (e.elite) this.items.push({ id: this.nextId++, kind: e.elite, x: e.x, y: e.y + 0.4, toY: e.y + 0.7, t: 0 });
+    if (e.elite && e.type === 'slime') for (const s of [-1, 1]) { const q = this.makeEnemy('slime', e.x + s * 0.4, e.y + 0.2, this.nextId++, null, 0.7); q.vy = 8; q.dir = s; q.inv = 0.4; q.seen = true; this.enemies.push(q); this.emit('hop', q.x, q.y); }
     this.emit('kill', e.x, e.y + e.h / 2, { kind: e.type });
     if (ENEMY[e.type].boss) {
       this.shots = []; this.hazards = []; e.vx = 0; this.goal.open = true; this.emit('bossdead', e.x, e.y + 1.5);
@@ -370,67 +435,7 @@ export class World {
       e.frozen -= dt; e.vx = 0; if (!d.flies) { e.vy = Math.max(-MAX_FALL, e.vy - G_DOWN * dt); this.move(e, dt); if (e.y < -3) { e.dead = true; e.deadT = 9; } }
       return;
     }
-    if (Math.abs(dx) > 20) return;
-    e.t += dt; e.modeT += dt;
-
-    if (e.type === 'bat') {
-      if (e.mode === 'walk') {
-        e.x += e.dir * d.speed * dt;
-        if (Math.abs(e.x - e.homeX) > 3) e.dir = -Math.sign(e.x - e.homeX);
-        e.y = e.homeY + Math.sin(e.t * 3) * 0.5;
-        if (e.modeT > 1.6 && Math.abs(dx) < 5 && p.y < e.y) { e.mode = 'swoop'; e.modeT = 0; e.dir = Math.sign(dx) || 1; e.fromY = e.y; e.depth = Math.min(5, e.y - p.y - 0.5); }
-      } else {
-        const k = e.modeT / 1.5;
-        e.x += e.dir * 4.6 * dt; e.y = e.fromY - Math.sin(Math.min(1, k) * Math.PI) * e.depth;
-        if (k >= 1) { e.mode = 'walk'; e.modeT = 0; e.homeX = e.x; e.homeY = e.y; }
-      }
-      return;
-    }
-
-    if (e.type === 'wraith') { // drifts at Malik while solid, slips out of reach while faded
-      if (e.mode === 'walk' && e.modeT > 2.6) { e.mode = 'faded'; e.modeT = 0; } else if (e.mode === 'faded' && e.modeT > 1.5) { e.mode = 'walk'; e.modeT = 0; }
-      const dy = p.y + 0.3 - e.y, far = Math.hypot(dx, dy); if (Math.abs(dx) > 0.3) e.dir = Math.sign(dx);
-      let tx = 0, ty = 0; if (e.mode === 'walk' && far < 8 && this.state === 'play') { tx = dx / far * d.speed; ty = dy / far * d.speed; } else if (Math.abs(e.homeX - e.x) > 0.4 && far >= 8) { tx = Math.sign(e.homeX - e.x) * 1.2; ty = Math.sign(e.homeY - e.y) * 0.8; }
-      const a = 1 - Math.exp(-dt * 3); e.vx += (tx - e.vx) * a; e.vy += (ty + Math.sin(e.t * 2.4) * 0.5 - e.vy) * a; e.x += e.vx * dt; e.y += e.vy * dt; return;
-    }
-
-    e.vy = Math.max(-MAX_FALL, e.vy - G_DOWN * dt);
-    const edge = () => {
-      const tx = Math.floor(e.x + e.dir * (e.w + 0.1)), ty = Math.floor(e.y - 0.5), t = this.tile(tx, ty), f = this.tile(tx, ty + 1);
-      return !(isSolid(t) || isShelf(t)) || f === T.SPIKE;
-    };
-    if (e.type === 'slime') {
-      if (e.ground) { e.vx = 0; if (e.t > 1.1) { if (edge()) e.dir *= -1; e.t = 0; e.vy = 9; e.vx = e.dir * d.speed; } }
-      else e.vx = e.dir * d.speed;
-    } else if (e.type === 'imp') { // keeps its distance and lobs embers
-      e.dir = Math.sign(dx) || 1;
-      if (e.mode === 'walk') {
-        const back = Math.abs(dx) < 3.5 ? -1 : Math.abs(dx) > 6.5 && Math.abs(dx) < 10 ? 1 : 0, was = e.dir; e.dir *= back || 1; e.vx = back && e.ground && !edge() ? e.dir * d.speed : 0; e.dir = was;
-        if (e.modeT > 1.7 && Math.abs(dx) < 10 && Math.abs(p.y - e.y) < 6) { e.mode = 'throw'; e.modeT = 0; e.fired = 0; }
-      } else {
-        e.vx = 0;
-        if (!e.fired && e.modeT > 0.5) { e.fired = 1; const T0 = 0.95, vx = Math.max(-9, Math.min(9, dx / T0)); this.shots.push({ id: this.nextId++, kind: 'fire', x: e.x, y: e.y + 1.1, vx, vy: 7, g: 15, r: 0.28, life: 3, soft: true }); this.emit('fire', e.x, e.y + 1); }
-        if (e.modeT > 0.8) { e.mode = 'walk'; e.modeT = 0; }
-      }
-    } else if (e.mode === 'bones') {
-      if (e.modeT > 4 && Math.abs(dx) > 0.9) { e.mode = 'walk'; e.modeT = 0; e.h = d.h; }
-    } else if (e.mode === 'stun') {
-      e.vx = 0; if (e.modeT > 1.3) { e.mode = 'walk'; e.modeT = 0; }
-    } else {
-      let sp = d.speed;
-      const sees = Math.abs(p.y - e.y) < 1.5;
-      if (e.type === 'orc') {
-        if (e.mode === 'walk' && sees && Math.abs(dx) < 7 && e.modeT > 1.2) { e.mode = 'windup'; e.modeT = 0; e.dir = Math.sign(dx) || 1; }
-        if (e.mode === 'windup') { sp = 0; if (e.modeT > 0.55) { e.mode = 'charge'; e.modeT = 0; } }
-        if (e.mode === 'charge') { sp = 6; if (e.modeT > 1.1) { e.mode = 'walk'; e.modeT = 0; } }
-      }
-      if (e.type === 'goblin' && sees && Math.abs(dx) < 5) sp = 3.3;
-      if (e.ground && edge()) { e.dir *= -1; if (e.mode === 'charge') { e.mode = 'walk'; e.modeT = 0; } }
-      e.vx = e.dir * sp;
-    }
-    this.move(e, dt);
-    if (e.wall) { e.dir = -e.wall; if (e.mode === 'charge') { e.mode = 'stun'; e.modeT = 0; } }
-    if (e.y < -3) { e.dead = true; e.deadT = 9; }
+    think(this, e, dt);
   }
 
   angry(e) { return e.hp <= ENEMY[e.type].hp / 2; }
@@ -694,6 +699,7 @@ export class World {
       if (s.g) s.vy -= s.g * dt;
       if (s.kind === 'bubble') { s.t += dt; s.vx *= Math.exp(-dt * 0.5); s.vx += Math.sign(p.x - s.x) * 1.6 * dt; s.vy += ((p.y + 0.7 - s.y) * 0.5 + Math.sin(s.t * 3) * 1.2 - s.vy) * dt * 1.5; }
       if (s.kind === 'moon') this.steer(s, dt);
+      if (s.crawl && !isSolid(this.tile(Math.floor(s.x), Math.floor(s.y - 0.5))) && !isShelf(this.tile(Math.floor(s.x), Math.floor(s.y - 0.5)))) { s.life = 0; continue; }
       const py = s.y; s.x += s.vx * dt; s.y += s.vy * dt;
       const tx = Math.floor(s.x), ty = Math.floor(s.y), t = this.tile(tx, ty);
       if (s.kind === 'ember' && s.vy < 0) { // hops along whatever it lands on
@@ -748,12 +754,15 @@ export class World {
     for (const e of this.enemies) {
       if (e.dead || e.mode === 'bones' || e.mode === 'faded' || e.mode === 'under') continue;
       if (Math.abs(e.x - p.x) > e.w + p.w - 0.04 || p.y > e.y + e.h || p.y + p.h < e.y) continue;
-      if (p.vy < 0 && p.y > e.y + e.h * 0.45 && !(e.type === 'yeti' && e.mode === 'roll')) {
-        this.emit('stomp', p.x, p.y);
-        this.hitEnemy(e, 'stomp', p.dir);
-        const boss = ENEMY[e.type].boss; p.vy = boss ? 16 : 13.5; p.jumping = false; p.coyote = 0;
+      const boss = ENEMY[e.type].boss, above = p.vy < 0 && p.y > e.y + e.h * 0.45 && !(e.type === 'yeti' && e.mode === 'roll');
+      if (e.type === 'shellback' && e.mode === 'shell') { if (e.inv > 0) continue; if (above) p.vy = 11; e.inv = 0.12; p.pound = 0; this.kick(e, Math.sign(e.x - p.x) || p.dir); }
+      else if (above && e.type !== 'thornbud') {
+        const how = p.pound ? 'pound' : 'stomp', through = p.pound && !boss && e.type !== 'orc'; this.emit('stomp', p.x, p.y);
+        if (e.type === 'shellback' && e.mode === 'slide') this.shell(e); else this.hitEnemy(e, how, p.dir);
+        if (through) continue; // a pound doesn't stop for small fry
+        p.pound = 0; p.air = 1; p.lastWall = 0; p.coyote = 0; p.vy = boss ? 16 : p.hold ? 17 : 13.5; p.jumping = !boss && p.hold;
         if (boss) p.vx = (e.type === 'dragon' ? e.dir : Math.sign(this.arena.mid - e.x) || 1) * 7;
-      } else if (e.mode !== 'stun' && !(e.frozen > 0) && !(ENEMY[e.type].boss && e.inv > 0.3)) this.hurt(e.x);
+      } else if (e.mode !== 'stun' && !(e.frozen > 0) && !(boss && e.inv > 0.3) && !(e.grace > 0)) this.hurt(e.x);
       if (this.state !== 'play') return;
     }
     const a = this.arena;
